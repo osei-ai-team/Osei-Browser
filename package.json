@@ -7,8 +7,8 @@
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis --x64",
-    "dist:dir": "electron-builder --dir"
+    "dist:win": "electron-builder --win nsis --x64 --publish never",
+    "dist:dir": "electron-builder --dir --publish never"
   },
   "devDependencies": {
     "electron": "^40.0.0",
