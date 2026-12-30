@@ -180,7 +180,10 @@ class MainActivity : Activity() {
         root.addView(header)
 
         web = WebView(this)
-        web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)\n        web.settings.setSupportZoom(true)\n        web.settings.builtInZoomControls = true\n        web.settings.displayZoomControls = false
+        web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
+        web.settings.setSupportZoom(true)
+        web.settings.builtInZoomControls = true
+        web.settings.displayZoomControls = false
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
