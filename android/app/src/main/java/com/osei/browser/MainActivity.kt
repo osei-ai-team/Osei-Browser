@@ -3,19 +3,30 @@ package com.osei.browser
 import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.graphics.Color
+import android.widget.TextView
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
     private lateinit var address: EditText
+    private lateinit var backButton: TextView
+    private lateinit var forwardButton: TextView
+    private val blue = Color.rgb(28, 83, 190)
+    private val navy = Color.rgb(10, 25, 54)
+
+    private fun rounded(color: Int, radius: Float): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius = radius }
 
     private fun target(value: String): String {
         val input = value.trim()
@@ -29,38 +40,140 @@ class MainActivity : Activity() {
         } else "https://$input"
     }
 
+    private fun action(text: String, description: String, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            this.text = text
+            contentDescription = description
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = rounded(Color.rgb(37, 62, 105), 18f)
+            setOnClickListener { onClick() }
+            layoutParams = LinearLayout.LayoutParams(44, 44).apply { marginEnd = 6 }
+        }
+
+    private fun syncNavigation() {
+        if (!this::web.isInitialized) return
+        backButton.alpha = if (web.canGoBack()) 1f else .45f
+        forwardButton.alpha = if (web.canGoForward()) 1f else .45f
+    }
+
+    private fun navigate() {
+        web.loadUrl(target(address.text.toString()))
+        address.clearFocus()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(11, 23, 48)
-        window.navigationBarColor = Color.rgb(11, 23, 48)
+        window.statusBarColor = navy
+        window.navigationBarColor = navy
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(11, 23, 48))
+            setBackgroundColor(Color.WHITE)
         }
-        val bar = LinearLayout(this).apply {
+
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 12, 14, 12)
+            setBackgroundColor(navy)
+        }
+
+        val brandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(10, 10, 10, 10)
-            setBackgroundColor(Color.rgb(18, 36, 66))
+        }
+        val logo = TextView(this).apply {
+            text = "O"
+            textSize = 25f
+            gravity = Gravity.CENTER
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(75, 145, 255), blue)).apply { cornerRadius = 15f }
+            layoutParams = LinearLayout.LayoutParams(46, 46).apply { marginEnd = 11 }
+        }
+        val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brandText.addView(TextView(this).apply {
+            text = "Osei Browser"
+            textSize = 19f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        })
+        brandText.addView(TextView(this).apply {
+            text = "BROWSE BEYOND LIMITS"
+            textSize = 9f
+            letterSpacing = .12f
+            setTextColor(Color.rgb(166, 190, 226))
+        })
+        brandRow.addView(logo)
+        brandRow.addView(brandText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        brandRow.addView(TextView(this).apply {
+            text = "⋮"
+            textSize = 26f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setOnClickListener {
+                android.app.AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Osei Browser")
+                    .setMessage("Version 0.1.0\nA browser by Osei AI.")
+                    .setPositiveButton("OK", null).show()
+            }
+        }, LinearLayout.LayoutParams(42, 46))
+        header.addView(brandRow)
+
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 13, 0, 0)
+        }
+        backButton = action("‹", "Back") { if (web.canGoBack()) web.goBack() }
+        forwardButton = action("›", "Forward") { if (web.canGoForward()) web.goForward() }
+        val reload = action("↻", "Reload") { web.reload() }
+        val home = action("⌂", "Home") { web.loadUrl("https://www.google.com") }
+        controls.addView(backButton)
+        controls.addView(forwardButton)
+        controls.addView(reload)
+        controls.addView(home)
+        header.addView(controls)
+
+        val addressRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(9, 4, 5, 4)
+            background = rounded(Color.rgb(29, 49, 82), 14f)
         }
         address = EditText(this).apply {
-            hint = "Search or enter website"
+            hint = "Search or enter a website"
             maxLines = 1
             textSize = 14f
             setTextColor(Color.WHITE)
-            setHintTextColor(Color.LTGRAY)
-            setBackgroundColor(Color.rgb(26, 49, 85))
+            setHintTextColor(Color.rgb(174, 190, 215))
+            setBackgroundColor(Color.TRANSPARENT)
             imeOptions = EditorInfo.IME_ACTION_GO
-            setPadding(12, 4, 12, 4)
+            setSingleLine(true)
+            setPadding(7, 5, 5, 5)
+            isSelectAllOnFocus = true
         }
         val go = Button(this).apply {
             text = "Go"
-            setOnClickListener { web.loadUrl(target(address.text.toString())) }
+            textSize = 13f
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = rounded(blue, 11f)
+            setOnClickListener { navigate() }
         }
-        bar.addView(address, LinearLayout.LayoutParams(0, 48, 1f))
-        bar.addView(go, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, 48))
-        root.addView(bar)
+        addressRow.addView(TextView(this).apply {
+            text = "⌕"
+            textSize = 22f
+            setTextColor(Color.rgb(120, 210, 175))
+        })
+        addressRow.addView(address, LinearLayout.LayoutParams(0, 46, 1f))
+        addressRow.addView(go, LinearLayout.LayoutParams(58, 40))
+        header.addView(addressRow, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = 12 })
+        root.addView(header)
 
         web = WebView(this)
         web.settings.javaScriptEnabled = true
@@ -74,7 +187,8 @@ class MainActivity : Activity() {
                 return scheme != "https" && scheme != "http"
             }
             override fun onPageFinished(view: WebView, url: String) {
-                address.setText(url)
+                if (!address.hasFocus()) address.setText(url)
+                syncNavigation()
             }
         }
         root.addView(web, LinearLayout.LayoutParams(
@@ -83,13 +197,15 @@ class MainActivity : Activity() {
         setContentView(root)
 
         address.setOnEditorActionListener { _, action, _ ->
-            if (action == EditorInfo.IME_ACTION_GO) {
-                web.loadUrl(target(address.text.toString()))
+            if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
+                navigate()
                 true
             } else false
         }
-        if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else web.loadUrl("https://www.google.com")
+        if (savedInstanceState != null) {
+            web.restoreState(savedInstanceState)
+            syncNavigation()
+        } else web.loadUrl("https://www.google.com")
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -97,6 +213,7 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
+    @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
         if (this::web.isInitialized && web.canGoBack()) web.goBack()
         else super.onBackPressed()
