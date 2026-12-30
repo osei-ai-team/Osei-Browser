@@ -16,6 +16,8 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Switch
+import android.widget.ScrollView
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -24,6 +26,9 @@ class MainActivity : Activity() {
     private lateinit var forwardButton: TextView
     private val blue = Color.rgb(28, 83, 190)
     private val navy = Color.rgb(10, 25, 54)
+    private val prefs by lazy { getSharedPreferences("osei_browser_settings", MODE_PRIVATE) }
+    private fun homeUrl() = prefs.getString("home", "https://www.google.com") ?: "https://www.google.com"
+    private fun searchUrl(q: String): String { val host = when (prefs.getString("search", "Google")) { "Bing" -> "https://www.bing.com/search?q="; "DuckDuckGo" -> "https://duckduckgo.com/?q="; "Yahoo" -> "https://search.yahoo.com/search?p="; else -> "https://www.google.com/search?q=" }; return host + android.net.Uri.encode(q) }
 
     private fun rounded(color: Int, radius: Float): GradientDrawable =
         GradientDrawable().apply { setColor(color); cornerRadius = radius }
@@ -33,7 +38,7 @@ class MainActivity : Activity() {
         if (input.isEmpty()) return "https://www.google.com"
         if (input.matches(Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://.*"))) {
             return if (input.startsWith("https://") || input.startsWith("http://")) input
-            else "https://www.google.com/search?q=" + android.net.Uri.encode(input)
+            else searchUrl(input)
         }
         return if (input.contains(" ") || !input.contains(".")) {
             "https://www.google.com/search?q=" + android.net.Uri.encode(input)
@@ -130,7 +135,7 @@ class MainActivity : Activity() {
         backButton = action("‹", "Back") { if (web.canGoBack()) web.goBack() }
         forwardButton = action("›", "Forward") { if (web.canGoForward()) web.goForward() }
         val reload = action("↻", "Reload") { web.reload() }
-        val home = action("⌂", "Home") { web.loadUrl("https://www.google.com") }
+        val home = action("⌂", "Home") { web.loadUrl(homeUrl()) }
         controls.addView(backButton)
         controls.addView(forwardButton)
         controls.addView(reload)
@@ -175,7 +180,7 @@ class MainActivity : Activity() {
         root.addView(header)
 
         web = WebView(this)
-        web.settings.javaScriptEnabled = true
+        web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)\n        web.settings.setSupportZoom(true)\n        web.settings.builtInZoomControls = true\n        web.settings.displayZoomControls = false
         web.settings.domStorageEnabled = true
         web.settings.allowFileAccess = false
         web.settings.allowContentAccess = false
@@ -204,7 +209,57 @@ class MainActivity : Activity() {
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState)
             syncNavigation()
-        } else web.loadUrl("https://www.google.com")
+        } else web.loadUrl(homeUrl())
+    }
+
+
+    private fun showSettings() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 4, 20, 4) }
+        fun row(title: String, summary: String, action: () -> Unit) {
+            val block = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(2, 13, 2, 13); setOnClickListener { action() } }
+            block.addView(TextView(this).apply { text = title; textSize = 16f; setTypeface(null, Typeface.BOLD); setTextColor(Color.rgb(20, 35, 60)) })
+            block.addView(TextView(this).apply { text = summary; textSize = 12f; setTextColor(Color.rgb(100, 115, 135)); setPadding(0, 4, 0, 0) })
+            panel.addView(block)
+            panel.addView(View(this).apply { setBackgroundColor(Color.rgb(230, 235, 243)) }, LinearLayout.LayoutParams(-1, 1))
+        }
+        row("Search engine", prefs.getString("search", "Google") ?: "Google") {
+            val choices = arrayOf("Google", "Bing", "DuckDuckGo", "Yahoo")
+            android.app.AlertDialog.Builder(this).setTitle("Choose search engine")
+                .setSingleChoiceItems(choices, choices.indexOf(prefs.getString("search", "Google"))) { d, n ->
+                    prefs.edit().putString("search", choices[n]).apply(); d.dismiss(); showSettings()
+                }.setNegativeButton("Cancel", null).show()
+        }
+        row("Homepage", homeUrl()) {
+            val field = EditText(this).apply { setText(homeUrl()); hint = "https://example.com" }
+            android.app.AlertDialog.Builder(this).setTitle("Set homepage").setView(field)
+                .setNegativeButton("Cancel", null).setPositiveButton("Save") { _, _ ->
+                    val value = field.text.toString().trim()
+                    if (value.startsWith("https://") || value.startsWith("http://")) prefs.edit().putString("home", value).apply()
+                    showSettings()
+                }.show()
+        }
+        val js = Switch(this).apply {
+            text = "Enable JavaScript"; textSize = 15f; setTextColor(Color.rgb(20, 35, 60))
+            isChecked = prefs.getBoolean("javascript", true)
+            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("javascript", checked).apply(); web.settings.javaScriptEnabled = checked }
+        }
+        panel.addView(js)
+        row("Clear browsing data", "Clear cache, cookies and page history") {
+            android.app.AlertDialog.Builder(this).setTitle("Clear browsing data")
+                .setMessage("This clears cached files, cookies and current navigation history.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
+                    web.clearCache(true); web.clearHistory()
+                    android.webkit.CookieManager.getInstance().removeAllCookies(null)
+                    android.webkit.CookieManager.getInstance().flush()
+                }.show()
+        }
+        row("About Osei Browser", "Version 0.1.0 • Built by Osei AI") {
+            android.app.AlertDialog.Builder(this).setTitle("Osei Browser")
+                .setMessage("Version 0.1.0\nA browser by Osei AI.")
+                .setPositiveButton("OK", null).show()
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Osei Browser Settings")
+            .setView(ScrollView(this).apply { addView(panel) }).setPositiveButton("Done", null).show()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
