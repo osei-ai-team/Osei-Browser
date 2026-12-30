@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.webkit.SafeBrowsingResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -47,7 +46,7 @@ class MainActivity : Activity() {
         }
         address = EditText(this).apply {
             hint = "Search or enter website"
-            singleLine = true
+            maxLines = 1
             textSize = 14f
             setTextColor(Color.WHITE)
             setHintTextColor(Color.LTGRAY)
