@@ -2,11 +2,12 @@
   "name": "osei-browser",
   "version": "0.1.0",
   "private": true,
+  "author": "Osei AI",
   "description": "Osei Browser - a premium royal-blue Chromium-based browser for Windows and Android",
   "main": "desktop/main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist:win": "electron-builder --win nsis msi --x64",
+    "dist:win": "electron-builder --win nsis --x64",
     "dist:dir": "electron-builder --dir"
   },
   "devDependencies": {
@@ -25,8 +26,7 @@
     ],
     "win": {
       "target": [
-        "nsis",
-        "msi"
+        "nsis"
       ]
     },
     "nsis": {
