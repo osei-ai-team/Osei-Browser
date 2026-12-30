@@ -153,7 +153,6 @@ class MainActivity : Activity() {
             imeOptions = EditorInfo.IME_ACTION_GO
             setSingleLine(true)
             setPadding(7, 5, 5, 5)
-            isSelectAllOnFocus = true
         }
         val go = Button(this).apply {
             text = "Go"
