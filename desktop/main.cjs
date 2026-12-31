@@ -3,6 +3,16 @@ const path = require("node:path");
 
 let win;
 let view;
+let voiceEnabled = true;
+let voiceLanguage = "en-US";
+let aiEnabled = true;
+let aiProviderIndex = 0;
+const AI_PROVIDERS = [
+  { name: "Google Gemini", url: "https://gemini.google.com" },
+  { name: "ChatGPT", url: "https://chatgpt.com" },
+  { name: "Microsoft Copilot", url: "https://copilot.microsoft.com" },
+  { name: "Perplexity", url: "https://www.perplexity.ai" }
+];
 const startupUrl = process.argv.find((arg) => arg.startsWith("--osei-open-url="))?.slice("--osei-open-url=".length);
 const TOOLBAR_HEIGHT = 82;
 const HOME = "https://www.google.com";
@@ -109,15 +119,28 @@ ipcMain.handle("browser:open-external", async (_event, url) => {
 });
 
 
+ipcMain.handle("browser:settings", () => ({
+  voiceEnabled,
+  voiceLanguage,
+  aiEnabled,
+  aiProvider: AI_PROVIDERS[aiProviderIndex].name
+}));
+ipcMain.handle("browser:open-ai", async () => {
+  if (!aiEnabled) {
+    await dialog.showMessageBox(win, { type: "info", message: "AI assistant is turned off. Enable it in AI Settings." });
+    return;
+  }
+  await view?.webContents.loadURL(AI_PROVIDERS[aiProviderIndex].url);
+});
 ipcMain.handle("browser:menu", async () => {
   if (!win || win.isDestroyed()) return;
   const choice = await dialog.showMessageBox(win, {
     type: "info",
     title: "Osei Browser",
-    message: "Osei Browser settings and help",
-    detail: "Manage website shortcuts, privacy and browser help.",
-    buttons: ["Install website / create desktop shortcut", "Clear browsing data", "Help & support", "About Osei Browser", "Cancel"],
-    cancelId: 4,
+    message: "Osei Browser settings and tools",
+    detail: "Manage website shortcuts, voice, AI, privacy and help.",
+    buttons: ["Install website / create desktop shortcut", "Clear browsing data", "Voice Settings", "AI Settings", "Help & support", "About Osei Browser", "Cancel"],
+    cancelId: 6,
     noLink: true
   });
   if (choice.response === 0) {
@@ -153,16 +176,47 @@ ipcMain.handle("browser:menu", async () => {
       await dialog.showMessageBox(win, { type: "info", message: "Browsing data cleared." });
     }
   } else if (choice.response === 2) {
+    const voice = await dialog.showMessageBox(win, {
+      type: "info",
+      title: "Voice Settings",
+      message: "Voice search: " + (voiceEnabled ? "On" : "Off") + "\nLanguage: " + voiceLanguage,
+      detail: "Turn voice search on or off, choose a language, or read the current page aloud.",
+      buttons: [voiceEnabled ? "Turn voice search off" : "Turn voice search on", "English (US)", "English (UK)", "French", "Spanish", "Read current page aloud", "Done"],
+      cancelId: 6
+    });
+    if (voice.response === 0) voiceEnabled = !voiceEnabled;
+    else if (voice.response === 1) voiceLanguage = "en-US";
+    else if (voice.response === 2) voiceLanguage = "en-GB";
+    else if (voice.response === 3) voiceLanguage = "fr-FR";
+    else if (voice.response === 4) voiceLanguage = "es-ES";
+    else if (voice.response === 5 && view) {
+      await view.webContents.executeJavaScript("(() => { const text = (document.body?.innerText || document.title || '').slice(0, 4000); if (text && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(text)); } return !!text; })()");
+    }
+    win.webContents.send("browser:settings", { voiceEnabled, voiceLanguage, aiEnabled, aiProvider: AI_PROVIDERS[aiProviderIndex].name });
+  } else if (choice.response === 3) {
+    const ai = await dialog.showMessageBox(win, {
+      type: "info",
+      title: "AI Settings",
+      message: "AI assistant: " + (aiEnabled ? "On" : "Off") + "\nSelected provider: " + AI_PROVIDERS[aiProviderIndex].name,
+      detail: "Choose a web-based AI assistant. Osei Browser does not require a paid API key.",
+      buttons: ["Google Gemini", "ChatGPT", "Microsoft Copilot", "Perplexity", aiEnabled ? "Disable AI" : "Enable AI", "Open selected AI", "Done"],
+      cancelId: 6
+    });
+    if (ai.response >= 0 && ai.response <= 3) aiProviderIndex = ai.response;
+    else if (ai.response === 4) aiEnabled = !aiEnabled;
+    else if (ai.response === 5 && aiEnabled) await view?.webContents.loadURL(AI_PROVIDERS[aiProviderIndex].url);
+    win.webContents.send("browser:settings", { voiceEnabled, voiceLanguage, aiEnabled, aiProvider: AI_PROVIDERS[aiProviderIndex].name });
+  } else if (choice.response === 4) {
     await dialog.showMessageBox(win, {
       type: "info",
       title: "Osei Browser Help",
-      message: "Search: type a phrase or website address in the address bar.\nBack, Forward, Reload and Home are beside the address bar.\nInstall website: open the menu and choose Install website / create desktop shortcut.\nPrivacy: open the menu and choose Clear browsing data.\nWebsite shortcuts open in Osei Browser."
+      message: "Search: type a phrase or website address in the address bar.\nBack, Forward, Reload and Home are beside the address bar.\nVoice: use the microphone button and enable Voice Search in Voice Settings.\nAI: choose an assistant in AI Settings, then use the AI button.\nInstall website: create a desktop shortcut from the menu.\nPrivacy: use Clear browsing data."
     });
-  } else if (choice.response === 3) {
+  } else if (choice.response === 5) {
     await dialog.showMessageBox(win, {
       type: "info",
       title: "About Osei Browser",
-      message: "Osei Browser\nVersion 0.1.0\nA premium Chromium-based browser by Osei AI."
+      message: "Osei Browser\nVersion 0.1.0\nA Chromium-based browser by Osei AI."
     });
   }
 });
