@@ -39,7 +39,7 @@ back.addEventListener("click",()=>window.oseiBrowser.back());
 forward.addEventListener("click",()=>window.oseiBrowser.forward());
 document.getElementById("reload").addEventListener("click",()=>window.oseiBrowser.reload());
 document.getElementById("home").addEventListener("click",()=>window.oseiBrowser.home());
-document.getElementById("menu").addEventListener("click",()=>alert("Osei Browser\nVersion 0.1.0\nA premium Chromium-based browser by Osei AI."));
+document.getElementById("menu").addEventListener("click",()=>window.oseiBrowser.menu());
 window.oseiBrowser.onState(update);
 window.oseiBrowser.onError(error=>console.warn("Page load failed",error));
 window.oseiBrowser.state().then(update);
