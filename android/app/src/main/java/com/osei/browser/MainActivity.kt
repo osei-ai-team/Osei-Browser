@@ -314,8 +314,16 @@ class MainActivity : Activity() {
         }
         panel.addView(enabled); panel.addView(suggestions)
         android.app.AlertDialog.Builder(this).setTitle("AI Settings")
-            .setSingleChoiceItems(providers, current) { d, n -> prefs.edit().putInt("ai_provider", n).apply(); d.dismiss(); showAiSettings() }
+            .setMessage("Selected assistant: " + providers[current] + "\nChoose a provider below. AI services open as websites; no paid API key is required by Osei Browser.")
             .setView(panel)
+            .setNeutralButton("Choose AI provider") { _, _ ->
+                android.app.AlertDialog.Builder(this).setTitle("Choose AI assistant")
+                    .setSingleChoiceItems(providers, current) { d, n ->
+                        prefs.edit().putInt("ai_provider", n).apply()
+                        d.dismiss()
+                        showAiSettings()
+                    }.setNegativeButton("Cancel", null).show()
+            }
             .setPositiveButton("Open AI assistant") { _, _ ->
                 if (prefs.getBoolean("ai_enabled", true)) web.loadUrl(urls[prefs.getInt("ai_provider", 0).coerceIn(0, urls.lastIndex)])
                 else android.widget.Toast.makeText(this, "Turn on AI assistant first.", android.widget.Toast.LENGTH_SHORT).show()
