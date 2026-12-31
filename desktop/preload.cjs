@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld("oseiBrowser", {
   reload: () => ipcRenderer.invoke("browser:reload"),
   stop: () => ipcRenderer.invoke("browser:stop"),
   home: () => ipcRenderer.invoke("browser:home"),
+  tabs: () => ipcRenderer.invoke("browser:tabs"),
+  newTab: () => ipcRenderer.invoke("browser:new-tab"),
   state: () => ipcRenderer.invoke("browser:state"),
   menu: () => ipcRenderer.invoke("browser:menu"),
   settings: () => ipcRenderer.invoke("browser:settings"),
