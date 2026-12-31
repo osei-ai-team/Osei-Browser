@@ -42,6 +42,20 @@ forward.addEventListener("click",()=>window.oseiBrowser.forward());
 document.getElementById("reload").addEventListener("click",()=>window.oseiBrowser.reload());
 document.getElementById("home").addEventListener("click",()=>window.oseiBrowser.home());
 document.getElementById("menu").addEventListener("click",()=>window.oseiBrowser.menu());
+document.getElementById("ai").addEventListener("click",()=>window.oseiBrowser.openAI());
+let voiceSettings={voiceEnabled:true,voiceLanguage:"en-US",aiEnabled:true};
+function applySettings(value){voiceSettings={...voiceSettings,...value};document.getElementById("voice").disabled=!voiceSettings.voiceEnabled;document.getElementById("ai").disabled=!voiceSettings.aiEnabled;document.getElementById("voice").title=voiceSettings.voiceEnabled?"Voice search ("+voiceSettings.voiceLanguage+")":"Voice search is off";document.getElementById("ai").title=voiceSettings.aiEnabled?"Open "+(voiceSettings.aiProvider||"AI assistant"):"AI assistant is off";}
+document.getElementById("voice").addEventListener("click",()=>{
+  if(!voiceSettings.voiceEnabled){alert("Turn on Voice Search in Osei Browser Voice Settings.");return;}
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Recognition){alert("Voice recognition is not available in this Windows build.");return;}
+  const recognition=new Recognition();recognition.lang=voiceSettings.voiceLanguage||"en-US";recognition.interimResults=false;recognition.maxAlternatives=1;
+  recognition.onresult=event=>{const spoken=event.results?.[0]?.[0]?.transcript||"";if(spoken){address.value=spoken;window.oseiBrowser.navigate(spoken);}};
+  recognition.onerror=event=>alert("Voice search could not start: "+event.error);
+  try{recognition.start();}catch(error){console.warn(error);}
+});
+window.oseiBrowser.onSettings(applySettings);
+window.oseiBrowser.settings().then(applySettings);
 window.oseiBrowser.onState(update);
 window.oseiBrowser.onError(error=>console.warn("Page load failed",error));
 window.oseiBrowser.state().then(update);
