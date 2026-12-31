@@ -24,6 +24,8 @@ class MainActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var backButton: TextView
     private lateinit var forwardButton: TextView
+    private var mobileUserAgent: String = ""
+    private fun desktopUserAgent(value: String): String = value.replace(Regex("\\(Linux; Android [^)]*\\)"), "(Windows NT 10.0; Win64; x64)").replace("; wv", "")
     private val blue = Color.rgb(28, 83, 190)
     private val navy = Color.rgb(10, 25, 54)
     private val prefs by lazy { getSharedPreferences("osei_browser_settings", MODE_PRIVATE) }
@@ -180,7 +182,7 @@ class MainActivity : Activity() {
 
         web = WebView(this)
         web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
-        val mobileUserAgent = web.settings.userAgentString
+        mobileUserAgent = web.settings.userAgentString
         web.settings.userAgentString = if (prefs.getBoolean("desktop_site", false)) desktopUserAgent(mobileUserAgent) else mobileUserAgent
         web.settings.setSupportZoom(true)
         web.settings.builtInZoomControls = true
@@ -264,8 +266,7 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("desktop_site", false)
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean("desktop_site", checked).apply()
-                val current = web.settings.userAgentString
-                web.settings.userAgentString = if (checked) desktopUserAgent(current) else current.replace(" (X11; Linux x86_64)", "").replace("Windows NT 10.0; Win64; x64", "Linux; Android 10; K")
+                web.settings.userAgentString = if (checked) desktopUserAgent(mobileUserAgent) else mobileUserAgent
                 web.reload()
             }
         }
