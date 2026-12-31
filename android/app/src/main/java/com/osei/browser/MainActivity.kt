@@ -24,6 +24,7 @@ import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Switch
 import android.widget.ScrollView
@@ -103,14 +104,12 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val logo = TextView(this).apply {
-            text = "O"
-            textSize = 25f
-            gravity = Gravity.CENTER
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(75, 145, 255), blue)).apply { cornerRadius = 15f }
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.osei_icon_foreground)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(3, 3, 3, 3)
+            background = rounded(navy, 15f)
+            contentDescription = "Osei Browser logo"
             layoutParams = LinearLayout.LayoutParams(46, 46).apply { marginEnd = 11 }
         }
         val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
