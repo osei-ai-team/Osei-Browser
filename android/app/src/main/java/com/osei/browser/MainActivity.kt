@@ -449,6 +449,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        pageReader?.stop()
+        pageReader?.shutdown()
         if (this::web.isInitialized) web.destroy()
         super.onDestroy()
     }
