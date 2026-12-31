@@ -235,7 +235,37 @@ class MainActivity : Activity() {
             }
         }
         page.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.scheme != "https" && request.url.scheme != "http"
+            private fun isGoogleAuthentication(uri: Uri): Boolean {
+                val host = (uri.host ?: "").lowercase(Locale.ROOT)
+                return uri.scheme == "https" && (
+                    host == "accounts.google.com" ||
+                    host == "consent.google.com" ||
+                    host == "myaccount.google.com"
+                )
+            }
+
+            private fun openExternal(uri: Uri): Boolean {
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                    true
+                } catch (_: Exception) {
+                    android.widget.Toast.makeText(this@MainActivity, "No supported browser is available to complete Google sign-in.", android.widget.Toast.LENGTH_LONG).show()
+                    true
+                }
+            }
+
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (request.isForMainFrame && isGoogleAuthentication(request.url)) return openExternal(request.url)
+                return request.url.scheme != "https" && request.url.scheme != "http"
+            }
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                val uri = Uri.parse(url)
+                if (isGoogleAuthentication(uri)) return openExternal(uri)
+                return uri.scheme != "https" && uri.scheme != "http"
+            }
+
             override fun onPageFinished(view: WebView, url: String) {
                 if (view === web) { if (!address.hasFocus()) address.setText(url); syncNavigation() }
                 if (url.startsWith("http")) saveItem("history", (view.title ?: url) + "\n" + url)
