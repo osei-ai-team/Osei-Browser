@@ -61,7 +61,21 @@ class MainActivity : Activity() {
     private var pendingGeoOrigin: String? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
-    private fun desktopUserAgent(value: String): String = value.replace(Regex("\\(Linux; Android [^)]*\\)"), "(Windows NT 10.0; Win64; x64)").replace("; wv", "")
+    private fun desktopUserAgent(value: String): String {
+        val chromeVersion = Regex("Chrome/[0-9.]+").find(value)?.value ?: "Chrome/120.0.0.0"
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) $chromeVersion Safari/537.36"
+    }
+
+    private fun applyDesktopMode(page: WebView, enabled: Boolean) {
+        page.settings.userAgentString = if (enabled) desktopUserAgent(mobileUserAgent) else mobileUserAgent
+        page.settings.useWideViewPort = true
+        page.settings.loadWithOverviewMode = enabled
+        page.settings.textZoom = 100
+        page.settings.layoutAlgorithm = WebSettings.LayoutAlgorithm.NORMAL
+        page.settings.setSupportZoom(true)
+        page.settings.builtInZoomControls = true
+        page.settings.displayZoomControls = false
+    }
     private val blue = Color.rgb(28, 83, 190)
     private val navy = Color.rgb(10, 25, 54)
     private val prefs by lazy { getSharedPreferences("osei_browser_settings", MODE_PRIVATE) }
@@ -112,8 +126,7 @@ class MainActivity : Activity() {
         val page = WebView(this)
         page.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
         if (mobileUserAgent.isBlank()) mobileUserAgent = page.settings.userAgentString
-        page.settings.userAgentString = if (prefs.getBoolean("desktop_site", false)) desktopUserAgent(mobileUserAgent) else mobileUserAgent
-        page.settings.setSupportZoom(true); page.settings.builtInZoomControls = true; page.settings.displayZoomControls = false
+        applyDesktopMode(page, prefs.getBoolean("desktop_site", false))
         page.settings.domStorageEnabled = true; page.settings.allowFileAccess = false; page.settings.allowContentAccess = false
         page.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
         page.settings.javaScriptCanOpenWindowsAutomatically = true
@@ -610,9 +623,10 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean("desktop_site", checked).apply()
                 tabs.forEach { page ->
-                    page.settings.userAgentString = if (checked) desktopUserAgent(mobileUserAgent) else mobileUserAgent
-                    page.reload()
+                    applyDesktopMode(page, checked)
+                    page.post { page.reload() }
                 }
+                android.widget.Toast.makeText(this, if (checked) "Desktop site requested. Some websites may still require a full browser." else "Mobile site enabled.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
         panel.addView(desktop)
