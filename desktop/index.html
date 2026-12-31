@@ -22,6 +22,7 @@
     <button class="tool" id="forward" title="Forward" aria-label="Forward">→</button>
     <button class="tool" id="reload" title="Reload" aria-label="Reload">↻</button>
     <button class="tool" id="home" title="Home" aria-label="Home">⌂</button>
+    <button class="tool" id="tabs" title="Manage tabs" aria-label="Manage tabs">▢</button>
   </nav>
   <form class="address" id="addressForm">
     <span class="lock" aria-hidden="true">●</span>
@@ -41,6 +42,7 @@ back.addEventListener("click",()=>window.oseiBrowser.back());
 forward.addEventListener("click",()=>window.oseiBrowser.forward());
 document.getElementById("reload").addEventListener("click",()=>window.oseiBrowser.reload());
 document.getElementById("home").addEventListener("click",()=>window.oseiBrowser.home());
+document.getElementById("tabs").addEventListener("click",()=>window.oseiBrowser.tabs());
 document.getElementById("menu").addEventListener("click",()=>window.oseiBrowser.menu());
 document.getElementById("ai").addEventListener("click",()=>window.oseiBrowser.openAI());
 let voiceSettings={voiceEnabled:true,voiceLanguage:"en-US",aiEnabled:true};
