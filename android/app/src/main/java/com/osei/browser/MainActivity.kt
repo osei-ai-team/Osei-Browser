@@ -241,6 +241,87 @@ class MainActivity : Activity() {
         intent.getStringExtra("shortcut_url")?.takeIf { it.isNotBlank() }?.let { web.loadUrl(target(it)) }
     }
 
+
+    private fun startVoiceSearch() {
+        if (!prefs.getBoolean("voice_search", true)) {
+            android.widget.Toast.makeText(this, "Voice search is turned off in Voice Settings.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, prefs.getString("voice_language", Locale.getDefault().toLanguageTag()))
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak a search or website address")
+        }
+        try { startActivityForResult(intent, voiceRequestCode) }
+        catch (_: Exception) { android.widget.Toast.makeText(this, "Voice search is not available on this device.", android.widget.Toast.LENGTH_LONG).show() }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) { address.setText(spoken); navigate() }
+        }
+    }
+
+    private fun readPageAloud() {
+        if (!prefs.getBoolean("read_aloud", true)) {
+            android.widget.Toast.makeText(this, "Read aloud is turned off in Voice Settings.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        web.evaluateJavascript("(document.body ? document.body.innerText : document.title).slice(0, 4000)") { raw ->
+            val text = try { JSONTokener(raw).nextValue() as? String } catch (_: Exception) { null }
+            if (text.isNullOrBlank()) android.widget.Toast.makeText(this, "There is no page text to read.", android.widget.Toast.LENGTH_SHORT).show()
+            else pageReader?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "osei-page-read")
+        }
+    }
+
+    private fun showVoiceSettings() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 8) }
+        val voice = Switch(this).apply {
+            text = "Voice search"; isChecked = prefs.getBoolean("voice_search", true)
+            setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean("voice_search", value).apply() }
+        }
+        val read = Switch(this).apply {
+            text = "Read pages aloud"; isChecked = prefs.getBoolean("read_aloud", true)
+            setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean("read_aloud", value).apply() }
+        }
+        panel.addView(voice); panel.addView(read)
+        val languages = arrayOf("Device default", "English (US)", "English (UK)", "French", "Spanish")
+        val codes = arrayOf(Locale.getDefault().toLanguageTag(), "en-US", "en-GB", "fr-FR", "es-ES")
+        val selected = codes.indexOf(prefs.getString("voice_language", codes[0])).coerceAtLeast(0)
+        android.app.AlertDialog.Builder(this).setTitle("Voice Settings").setView(panel)
+            .setNeutralButton("Voice language") { _, _ ->
+                android.app.AlertDialog.Builder(this).setTitle("Choose voice language")
+                    .setSingleChoiceItems(languages, selected) { d, n -> prefs.edit().putString("voice_language", codes[n]).apply(); d.dismiss(); showVoiceSettings() }
+                    .setNegativeButton("Cancel", null).show()
+            }.setPositiveButton("Read this page") { _, _ -> readPageAloud() }
+            .setNegativeButton("Done", null).show()
+    }
+
+    private fun showAiSettings() {
+        val providers = arrayOf("Google Gemini", "ChatGPT", "Microsoft Copilot", "Perplexity")
+        val urls = arrayOf("https://gemini.google.com", "https://chatgpt.com", "https://copilot.microsoft.com", "https://www.perplexity.ai")
+        val current = prefs.getInt("ai_provider", 0).coerceIn(0, providers.lastIndex)
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 8, 20, 8) }
+        val enabled = Switch(this).apply {
+            text = "Enable AI assistant"; isChecked = prefs.getBoolean("ai_enabled", true)
+            setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean("ai_enabled", value).apply() }
+        }
+        val suggestions = Switch(this).apply {
+            text = "Show AI quick access"; isChecked = prefs.getBoolean("ai_quick_access", true)
+            setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean("ai_quick_access", value).apply() }
+        }
+        panel.addView(enabled); panel.addView(suggestions)
+        android.app.AlertDialog.Builder(this).setTitle("AI Settings")
+            .setSingleChoiceItems(providers, current) { d, n -> prefs.edit().putInt("ai_provider", n).apply(); d.dismiss(); showAiSettings() }
+            .setView(panel)
+            .setPositiveButton("Open AI assistant") { _, _ ->
+                if (prefs.getBoolean("ai_enabled", true)) web.loadUrl(urls[prefs.getInt("ai_provider", 0).coerceIn(0, urls.lastIndex)])
+                else android.widget.Toast.makeText(this, "Turn on AI assistant first.", android.widget.Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Done", null).show()
+    }
+
     private fun showSavedList(key: String, heading: String) {
         val items = savedItems(key).toList().sortedDescending()
         if (items.isEmpty()) { android.app.AlertDialog.Builder(this).setTitle(heading).setMessage("Nothing saved yet.").setPositiveButton("OK", null).show(); return }
