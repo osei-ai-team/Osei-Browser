@@ -27,7 +27,8 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "icon": "desktop/osei-browser.ico"
     },
     "nsis": {
       "oneClick": false,
