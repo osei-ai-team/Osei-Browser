@@ -4,9 +4,12 @@
   "private": true,
   "author": "Osei AI",
   "description": "Osei Browser - a premium royal-blue Chromium-based browser for Windows and Android",
-  "main": "desktop/main.cjs",
+  "main": "server.js",
   "scripts": {
-    "start": "electron .",
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check public/app.js",
+    "lint": "node --check server.js && node --check public/app.js",
     "dist:win": "electron-builder --win nsis --x64 --publish never",
     "dist:dir": "electron-builder --dir --publish never"
   },
@@ -36,5 +39,8 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
     }
+  },
+  "dependencies": {
+    "express": "^5.3.0"
   }
 }

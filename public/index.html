@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Osei Browser</title>
+  <meta name="description" content="Osei Browser - a premium royal-blue Chromium-based browser for Windows and Android, running as an interactive web preview shell.">
+  <meta property="og:title" content="Osei Browser">
+  <meta property="og:description" content="Osei Browser - a premium royal-blue Chromium-based browser for Windows and Android, running as an interactive web preview shell.">
+  <link rel="icon" href="/osei-browser.svg" type="image/svg+xml">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1730;
+      --panel: #122442;
+      --field: #1a3155;
+      --line: #28446e;
+      --blue: #245bc6;
+      --blue-hover: #2d6ce6;
+      --text: #f5f8ff;
+      --muted: #a9bbd8;
+      --green: #65d6a5;
+      --amber: #f3c669;
+      --danger: #e25f70;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px "Segoe UI", Arial, sans-serif;
+    }
+
+    .app {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Original Osei Browser Toolbar */
+    .toolbar {
+      height: 82px;
+      flex: 0 0 82px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(110deg, #0b1730, #10264a);
+      z-index: 10;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 174px;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .logo {
+      height: 42px;
+      width: 42px;
+      display: block;
+      object-fit: cover;
+      border-radius: 14px;
+      box-shadow: 0 5px 18px #1749b855;
+    }
+
+    .brand strong {
+      display: block;
+      font-size: 16px;
+      letter-spacing: -0.3px;
+      color: var(--text);
+    }
+
+    .brand small {
+      display: block;
+      margin-top: 3px;
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 0.5px;
+    }
+
+    .nav {
+      display: flex;
+      gap: 5px;
+    }
+
+    .tool {
+      width: 36px;
+      height: 36px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid transparent;
+      border-radius: 11px;
+      background: var(--field);
+      color: #dbe8ff;
+      font-size: 18px;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .tool:hover:not(:disabled) {
+      background: #294b7d;
+      border-color: #3d6295;
+    }
+
+    .tool:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+
+    .tabs-btn {
+      font-size: 12px;
+      font-weight: 700;
+      position: relative;
+    }
+
+    .tabs-btn .tab-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 20px;
+      height: 20px;
+      border: 1.8px solid #dbe8ff;
+      border-radius: 5px;
+      font-size: 11px;
+      line-height: 1;
+    }
+
+    .bookmark-btn.active {
+      color: var(--amber);
+      border-color: #5c4f2e;
+      background: #233352;
+    }
+
+    .address {
+      height: 44px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      flex: 1;
+      min-width: 100px;
+      padding: 0 10px 0 13px;
+      border: 1px solid #34517b;
+      border-radius: 13px;
+      background: #14294a;
+    }
+
+    .address:focus-within {
+      border-color: #5b89e0;
+      box-shadow: 0 0 0 2px rgba(36, 91, 198, 0.25);
+    }
+
+    .lock {
+      color: var(--green);
+      font-size: 12px;
+      flex: 0 0 auto;
+    }
+
+    .lock.insecure { color: var(--amber); }
+
+    .address input {
+      min-width: 0;
+      flex: 1;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: white;
+      font-size: 14px;
+    }
+
+    .address input::placeholder { color: #9badc9; }
+
+    .go {
+      height: 32px;
+      width: 42px;
+      border: 0;
+      border-radius: 9px;
+      background: var(--blue);
+      color: white;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .go:hover { background: var(--blue-hover); }
+
+    .menu { font-size: 21px; }
+    .voice, .ai { width: 38px; flex: 0 0 38px; }
+    .voice.listening {
+      background: #2b4e8f;
+      border-color: var(--green);
+      color: var(--green);
+    }
+    .ai { font-size: 14px; font-weight: 700; }
+
+    /* Viewport */
+    .viewport {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: #081226;
+      overflow: hidden;
+    }
+
+    .page-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 16px;
+      background: #0e1e3a;
+      border-bottom: 1px solid var(--line);
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .page-bar.visible { display: flex; }
+
+    .page-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .page-bar-url {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #dbe8ff;
+    }
+
+    .page-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .mini-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line);
+      background: var(--field);
+      color: var(--text);
+      font-size: 12px;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .mini-btn:hover { background: #294b7d; border-color: #3d6295; }
+
+    .mini-btn.primary {
+      background: var(--blue);
+      border-color: var(--blue);
+    }
+
+    .mini-btn.primary:hover { background: var(--blue-hover); }
+
+    .frame-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+    }
+
+    iframe#browserFrame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #ffffff;
+      display: none;
+    }
+
+    iframe#browserFrame.visible { display: block; }
+
+    /* Home Page & Blocked-Embed Card */
+    .surface {
+      height: 100%;
+      width: 100%;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      padding: 44px 20px 40px;
+      background:
+        radial-gradient(circle at 20% 10%, rgba(23, 109, 255, 0.22), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(7, 135, 255, 0.14), transparent 42%),
+        linear-gradient(160deg, #0b1730 0%, #0d1f40 55%, #091326 100%);
+    }
+
+    .home-inner {
+      width: 100%;
+      max-width: 760px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .home-logo {
+      width: 82px;
+      height: 82px;
+      border-radius: 24px;
+      box-shadow: 0 12px 34px rgba(23, 73, 184, 0.45);
+      margin-bottom: 18px;
+    }
+
+    .home-inner h1 {
+      margin: 0;
+      font-size: 32px;
+      font-weight: 700;
+      letter-spacing: -0.6px;
+    }
+
+    .home-tagline {
+      margin: 6px 0 26px;
+      font-size: 12px;
+      letter-spacing: 2px;
+      color: var(--muted);
+    }
+
+    .home-search {
+      width: 100%;
+      max-width: 580px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 0 8px 0 16px;
+      border: 1px solid #34517b;
+      border-radius: 16px;
+      background: #14294a;
+      box-shadow: 0 10px 28px rgba(4, 10, 24, 0.4);
+      margin-bottom: 30px;
+    }
+
+    .home-search input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      color: var(--text);
+      font-size: 15px;
+    }
+
+    .home-search input::placeholder { color: #9badc9; }
+
+    .home-search button {
+      height: 36px;
+      padding: 0 18px;
+      border: 0;
+      border-radius: 11px;
+      background: var(--blue);
+      color: white;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .home-search button:hover { background: var(--blue-hover); }
+
+    .section-title {
+      width: 100%;
+      text-align: left;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 14px 0 10px;
+    }
+
+    .grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .tile {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding: 13px 14px;
+      border: 1px solid var(--line);
+      border-radius: 13px;
+      background: rgba(18, 36, 66, 0.9);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .tile:hover {
+      background: #1a3155;
+      border-color: #466ea6;
+      transform: translateY(-1px);
+    }
+
+    .tile-title {
+      font-size: 14px;
+      font-weight: 600;
+      width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .tile-sub {
+      font-size: 11px;
+      color: var(--muted);
+      width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .notice-card {
+      width: 100%;
+      max-width: 560px;
+      margin-top: 32px;
+      padding: 28px;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      background: var(--panel);
+      box-shadow: 0 18px 42px rgba(3, 9, 24, 0.5);
+      text-align: center;
+    }
+
+    .notice-card h2 {
+      margin: 0 0 10px;
+      font-size: 20px;
+    }
+
+    .notice-card p {
+      margin: 0 0 18px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .notice-url {
+      display: block;
+      margin: 0 auto 20px;
+      padding: 8px 12px;
+      border-radius: 9px;
+      background: #0d1d36;
+      border: 1px solid var(--line);
+      color: #dbe8ff;
+      font-size: 12px;
+      overflow-wrap: anywhere;
+    }
+
+    .notice-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(5, 11, 24, 0.72);
+      z-index: 40;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--panel);
+      color: var(--text);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--line);
+      background: #0f203c;
+    }
+
+    .modal-head h3 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 650;
+    }
+
+    .modal-close {
+      width: 30px;
+      height: 30px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 20px;
+      cursor: pointer;
+    }
+
+    .modal-close:hover { background: var(--field); color: white; }
+
+    .modal-body {
+      padding: 16px 20px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .modal-note {
+      margin: 0 0 6px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+      white-space: pre-line;
+    }
+
+    .list-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 11px 14px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: #162b4d;
+      color: var(--text);
+      text-align: left;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    .list-btn:hover { background: #1e3864; border-color: #41689e; }
+    .list-btn.active { border-color: var(--green); background: #183652; }
+    .list-btn.danger { border-color: #6b3040; color: #ffd7dc; }
+    .list-btn.danger:hover { background: #4a2330; }
+
+    .list-btn-main {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .list-btn-sub {
+      color: var(--muted);
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .row-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .row-item .list-btn { flex: 1; }
+
+    .icon-del {
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #162b4d;
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .icon-del:hover { background: #4a2330; color: #ffd7dc; border-color: #6b3040; }
+
+    .form-field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-field label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .form-field input, .form-field select {
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid #34517b;
+      border-radius: 10px;
+      background: #0f203c;
+      color: var(--text);
+      font-size: 14px;
+      outline: 0;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 12px 20px;
+      border-top: 1px solid var(--line);
+      background: #0f203c;
+    }
+
+    .btn {
+      padding: 8px 15px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--field);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn:hover { background: #294b7d; }
+    .btn.primary { background: var(--blue); border-color: var(--blue); }
+    .btn.primary:hover { background: var(--blue-hover); }
+    .btn.danger { background: #8c2e3d; border-color: #a83c4e; }
+    .btn.danger:hover { background: #a83c4e; }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%) translateY(16px);
+      padding: 10px 16px;
+      border-radius: 11px;
+      border: 1px solid #3d6295;
+      background: #122442;
+      color: var(--text);
+      font-size: 13px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 60;
+      max-width: calc(100vw - 32px);
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      .brand { min-width: 150px; }
+      .brand strong { font-size: 14px; }
+      .brand small { font-size: 9px; }
+    }
+
+    @media (max-width: 650px) {
+      .toolbar { gap: 6px; padding: 0 8px; }
+      .nav { gap: 3px; }
+      .tool { width: 32px; height: 34px; font-size: 16px; }
+      .logo { width: 36px; height: 36px; }
+      .brand { min-width: 36px; gap: 0; }
+      .brand > div:last-child { display: none; }
+      .page-bar { padding: 7px 10px; }
+      .home-inner h1 { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="toolbar">
+      <div class="brand" id="brandHome" title="Osei Browser Home">
+        <img class="logo" src="/osei-browser.svg" alt="Osei Browser logo">
+        <div>
+          <strong>Osei Browser</strong>
+          <small>BROWSE BEYOND LIMITS</small>
+        </div>
+      </div>
+
+      <nav class="nav" aria-label="Browser navigation">
+        <button class="tool" id="back" title="Back" aria-label="Back">←</button>
+        <button class="tool" id="forward" title="Forward" aria-label="Forward">→</button>
+        <button class="tool" id="reload" title="Reload" aria-label="Reload">↻</button>
+        <button class="tool" id="home" title="Home" aria-label="Home">⌂</button>
+        <button class="tool tabs-btn" id="tabs" title="Manage tabs" aria-label="Manage tabs">
+          <span class="tab-count" id="tabCount">1</span>
+        </button>
+      </nav>
+
+      <form class="address" id="addressForm">
+        <span class="lock" id="lockIcon" aria-hidden="true">●</span>
+        <input id="address" type="text" placeholder="Search Google or enter a website" autocomplete="off" spellcheck="false" aria-label="Address and search">
+        <button class="go" type="submit">Go</button>
+      </form>
+
+      <button class="tool bookmark-btn" id="bookmark" title="Bookmark this page" aria-label="Bookmark this page">★</button>
+      <button class="tool voice" id="voice" title="Voice search" aria-label="Voice search">🎙</button>
+      <button class="tool ai" id="ai" title="Open AI assistant" aria-label="Open AI assistant">AI</button>
+      <button class="tool menu" id="menu" title="Osei Browser settings" aria-label="Osei Browser settings">⋮</button>
+    </header>
+
+    <main class="viewport">
+      <div class="page-bar" id="pageBar">
+        <div class="page-bar-left">
+          <span class="lock" id="pageBarLock" aria-hidden="true">●</span>
+          <span class="page-bar-url" id="pageBarUrl"></span>
+        </div>
+        <div class="page-bar-actions">
+          <button class="mini-btn" id="readAloudBar" type="button">Read aloud</button>
+          <a class="mini-btn primary" id="openExternalBar" href="https://www.google.com" target="_blank" rel="noopener noreferrer">Open in new tab ↗</a>
+        </div>
+      </div>
+
+      <div class="frame-wrap">
+        <iframe id="browserFrame" title="Osei Browser page view" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox"></iframe>
+        <div class="surface" id="surface"></div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal">
+      <div class="modal-head">
+        <h3 id="modalTitle">Osei Browser</h3>
+        <button class="modal-close" id="modalClose" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
