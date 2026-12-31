@@ -6,6 +6,10 @@ import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+import org.json.JSONTokener
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -30,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var backButton: TextView
     private lateinit var forwardButton: TextView
     private var mobileUserAgent: String = ""
+    private var pageReader: TextToSpeech? = null
+    private val voiceRequestCode = 7101
     private fun desktopUserAgent(value: String): String = value.replace(Regex("\\(Linux; Android [^)]*\\)"), "(Windows NT 10.0; Win64; x64)").replace("; wv", "")
     private val blue = Color.rgb(28, 83, 190)
     private val navy = Color.rgb(10, 25, 54)
@@ -146,6 +152,7 @@ class MainActivity : Activity() {
         controls.addView(home)
         controls.addView(action("★", "Bookmark this page") { val url = web.url ?: return@action; val title = web.title?.takeIf { it.isNotBlank() } ?: url; saveItem("bookmarks", title + "\n" + url); android.widget.Toast.makeText(this, "Bookmark saved", android.widget.Toast.LENGTH_SHORT).show() })
         controls.addView(action("▤", "Tabs") { showTabs() })
+        controls.addView(action("🎙", "Voice search") { startVoiceSearch() })
         header.addView(controls)
 
         val addressRow = LinearLayout(this).apply {
@@ -185,6 +192,7 @@ class MainActivity : Activity() {
         ).apply { topMargin = 12 })
         root.addView(header)
 
+        pageReader = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) pageReader?.language = Locale.getDefault() }
         web = WebView(this)
         web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
         mobileUserAgent = web.settings.userAgentString
