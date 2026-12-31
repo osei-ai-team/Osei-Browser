@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld("oseiBrowser", {
   stop: () => ipcRenderer.invoke("browser:stop"),
   home: () => ipcRenderer.invoke("browser:home"),
   state: () => ipcRenderer.invoke("browser:state"),
+  menu: () => ipcRenderer.invoke("browser:menu"),
   onState: (callback) => ipcRenderer.on("browser:state", (_event, state) => callback(state)),
   onError: (callback) => ipcRenderer.on("browser:error", (_event, error) => callback(error))
 });
