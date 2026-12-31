@@ -1,5 +1,6 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, session, shell, dialog } = require("electron");
 const path = require("node:path");
+const fs = require("node:fs");
 
 let win;
 let view;
@@ -224,6 +225,26 @@ ipcMain.handle("browser:menu", async () => {
 app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
     callback(["media", "geolocation", "notifications"].includes(permission));
+  });
+  session.defaultSession.on("will-download", (_event, item) => {
+    const downloadsDir = app.getPath("downloads");
+    const originalName = item.getFilename() || "download";
+    const safeName = originalName.replace(/[\\\\/:*?"<>|]/g, "_");
+    let destination = path.join(downloadsDir, safeName);
+    if (fs.existsSync(destination)) {
+      const ext = path.extname(safeName);
+      const base = path.basename(safeName, ext);
+      let index = 1;
+      while (fs.existsSync(destination)) {
+        destination = path.join(downloadsDir, base + " (" + index++ + ")" + ext);
+      }
+    }
+    item.setSavePath(destination);
+    item.once("done", (_event, state) => {
+      if (state === "completed" && win && !win.isDestroyed()) {
+        win.webContents.send("browser:download-complete", { filename: path.basename(destination), path: destination });
+      }
+    });
   });
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
