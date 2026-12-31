@@ -134,6 +134,10 @@ class MainActivity : Activity() {
         page.webChromeClient = object : WebChromeClient() {
             override fun onPermissionRequest(request: PermissionRequest) {
                 runOnUiThread {
+                    if (request.origin.scheme != "https") {
+                        request.deny()
+                        return@runOnUiThread
+                    }
                     val missing = request.resources.filter { resource ->
                         when (resource) {
                             PermissionRequest.RESOURCE_AUDIO_CAPTURE -> checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -158,6 +162,10 @@ class MainActivity : Activity() {
             }
 
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                if (!origin.startsWith("https://")) {
+                    callback.invoke(origin, false, false)
+                    return
+                }
                 if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
                     checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     callback.invoke(origin, true, false)
@@ -301,6 +309,7 @@ class MainActivity : Activity() {
         controls.addView(action("★", "Bookmark this page") { val url = web.url ?: return@action; val title = web.title?.takeIf { it.isNotBlank() } ?: url; saveItem("bookmarks", title + "\n" + url); android.widget.Toast.makeText(this, "Bookmark saved", android.widget.Toast.LENGTH_SHORT).show() })
         controls.addView(action("▤", "Tabs") { showTabs() })
         controls.addView(action("🎙", "Voice search") { startVoiceSearch() })
+        controls.addView(action("AI", "Open selected AI assistant") { openAiAssistant() })
         header.addView(controls)
 
         val addressRow = LinearLayout(this).apply {
@@ -404,7 +413,7 @@ class MainActivity : Activity() {
             webPermissionRequestCode -> {
                 val request = pendingWebPermission
                 if (request != null) {
-                    val granted = pendingWebResources.filter { resource ->
+                    val granted = request.resources.filter { resource ->
                         val permission = when (resource) {
                             PermissionRequest.RESOURCE_AUDIO_CAPTURE -> android.Manifest.permission.RECORD_AUDIO
                             PermissionRequest.RESOURCE_VIDEO_CAPTURE -> android.Manifest.permission.CAMERA
@@ -466,6 +475,16 @@ class MainActivity : Activity() {
             .setNegativeButton("Done", null).show()
     }
 
+    private fun openAiAssistant() {
+        if (!prefs.getBoolean("ai_enabled", true)) {
+            android.widget.Toast.makeText(this, "Enable AI assistant in AI Settings first.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val urls = arrayOf("https://gemini.google.com", "https://chatgpt.com", "https://copilot.microsoft.com", "https://www.perplexity.ai")
+        val index = prefs.getInt("ai_provider", 0).coerceIn(0, urls.lastIndex)
+        createTab(urls[index])
+    }
+
     private fun showAiSettings() {
         val providers = arrayOf("Google Gemini", "ChatGPT", "Microsoft Copilot", "Perplexity")
         val urls = arrayOf("https://gemini.google.com", "https://chatgpt.com", "https://copilot.microsoft.com", "https://www.perplexity.ai")
@@ -491,17 +510,18 @@ class MainActivity : Activity() {
                         showAiSettings()
                     }.setNegativeButton("Cancel", null).show()
             }
-            .setPositiveButton("Open AI assistant") { _, _ ->
-                if (prefs.getBoolean("ai_enabled", true)) web.loadUrl(urls[prefs.getInt("ai_provider", 0).coerceIn(0, urls.lastIndex)])
-                else android.widget.Toast.makeText(this, "Turn on AI assistant first.", android.widget.Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("Done", null).show()
+            .setPositiveButton("Open AI assistant") { _, _ -> openAiAssistant() }
+            .setNegativeButton("Done", null).show()
     }
 
     private fun showSavedList(key: String, heading: String) {
         val items = savedItems(key).toList().sortedDescending()
         if (items.isEmpty()) { android.app.AlertDialog.Builder(this).setTitle(heading).setMessage("Nothing saved yet.").setPositiveButton("OK", null).show(); return }
-        val labels = items.map { it.substringBefore("\\n") }.toTypedArray()
-        android.app.AlertDialog.Builder(this).setTitle(heading).setItems(labels) { _, index -> val url = items[index].substringAfter("\\n", ""); if (url.startsWith("http")) web.loadUrl(url) }.setNegativeButton("Close", null).show()
+        val labels = items.map { it.substringBefore("\n") }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle(heading).setItems(labels) { _, index ->
+            val url = items[index].substringAfter("\n", "")
+            if (url.startsWith("https://") || url.startsWith("http://")) web.loadUrl(url)
+        }.setNegativeButton("Close", null).show()
     }
 
     private fun addWebsiteShortcut() {
@@ -572,7 +592,10 @@ class MainActivity : Activity() {
         val js = Switch(this).apply {
             text = "Enable JavaScript"; textSize = 15f; setTextColor(Color.rgb(20, 35, 60))
             isChecked = prefs.getBoolean("javascript", true)
-            setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("javascript", checked).apply(); web.settings.javaScriptEnabled = checked }
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("javascript", checked).apply()
+                tabs.forEach { it.settings.javaScriptEnabled = checked }
+            }
         }
         panel.addView(js)
         val desktop = Switch(this).apply {
@@ -580,13 +603,15 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("desktop_site", false)
             setOnCheckedChangeListener { _, checked ->
                 prefs.edit().putBoolean("desktop_site", checked).apply()
-                web.settings.userAgentString = if (checked) desktopUserAgent(mobileUserAgent) else mobileUserAgent
-                web.reload()
+                tabs.forEach { page ->
+                    page.settings.userAgentString = if (checked) desktopUserAgent(mobileUserAgent) else mobileUserAgent
+                    page.reload()
+                }
             }
         }
         panel.addView(desktop)
-        row("Website permissions", "Camera, microphone, location, notifications and files") {
-            val details = "Camera and microphone are requested when a website uses them.\nLocation is requested when a website asks for it.\nFiles open the Android picker only when a website asks you to choose a file.\nDownloads are saved through Android Download Manager in Downloads."
+        row("Website permissions", "Camera, microphone, location, Android notifications and files") {
+            val details = "Camera and microphone: requested by secure websites when needed.\nLocation: requested by secure websites when needed.\nFiles: Android file picker opens when a website asks you to choose a file.\nDownloads: saved using Android Download Manager in Downloads.\nWebsite push notifications are not supported by this WebView browser yet."
             android.app.AlertDialog.Builder(this).setTitle("Website permissions").setMessage(details)
                 .setNeutralButton("Allow notifications") { _, _ ->
                     if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -610,8 +635,13 @@ class MainActivity : Activity() {
             android.app.AlertDialog.Builder(this).setTitle("Clear browsing data")
                 .setMessage("This removes cookies, cached files, saved website data and browsing history. Your bookmarks and homepage setting will remain.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear data") { _, _ ->
-                    web.clearCache(true); web.clearHistory(); web.clearFormData()
+                    tabs.forEach { page ->
+                        page.clearCache(true)
+                        page.clearHistory()
+                        page.clearFormData()
+                    }
                     android.webkit.WebStorage.getInstance().deleteAllData()
+                    GeolocationPermissions.getInstance().clearAll()
                     prefs.edit().remove("history").apply()
                     android.webkit.CookieManager.getInstance().removeAllCookies {
                         android.webkit.CookieManager.getInstance().flush()
