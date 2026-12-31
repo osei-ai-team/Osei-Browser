@@ -54,6 +54,9 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.launch
@@ -481,6 +484,34 @@ class MainActivity : ComponentActivity() {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) { address.setText(spoken); navigate() }
         }
+        if (requestCode == 7106) {
+            if (resultCode == RESULT_OK && data != null) {
+                try {
+                    val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+                    val token = account.idToken
+                    if (token.isNullOrBlank()) {
+                        android.widget.Toast.makeText(this, "Google did not return an ID token. Check the Firebase Web OAuth client.", android.widget.Toast.LENGTH_LONG).show()
+                    } else {
+                        firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(token, null))
+                            .addOnCompleteListener(this) { task ->
+                                if (task.isSuccessful) {
+                                    val name = firebaseAuth.currentUser?.displayName ?: "Google user"
+                                    android.widget.Toast.makeText(this, "Welcome, $name", android.widget.Toast.LENGTH_LONG).show()
+                                    showAccountSettings()
+                                } else {
+                                    android.widget.Toast.makeText(this, task.exception?.localizedMessage ?: "Firebase sign-in failed.", android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                    }
+                } catch (error: ApiException) {
+                    android.widget.Toast.makeText(this, "Google sign-in failed. Status code: " + error.statusCode, android.widget.Toast.LENGTH_LONG).show()
+                } catch (error: Exception) {
+                    android.widget.Toast.makeText(this, error.localizedMessage ?: "Google account selection failed.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            } else {
+                android.widget.Toast.makeText(this, "Google sign-in was cancelled.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -668,6 +699,18 @@ class MainActivity : ComponentActivity() {
         builder.show()
     }
 
+    private fun launchGooglePlayServicesSignIn() {
+        try {
+            val options = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(getString(R.string.default_web_client_id))
+                .requestEmail()
+                .build()
+            startActivityForResult(GoogleSignIn.getClient(this, options).signInIntent, 7106)
+        } catch (error: Exception) {
+            android.widget.Toast.makeText(this, error.localizedMessage ?: "Unable to open Google's account chooser.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun signInWithGoogle() {
         lifecycleScope.launch {
             try {
@@ -679,70 +722,25 @@ class MainActivity : ComponentActivity() {
                 val request = GetCredentialRequest.Builder()
                     .addCredentialOption(googleIdOption)
                     .build()
-                val result = credentialManager.getCredential(
-                    context = this@MainActivity,
-                    request = request
-                )
+                val result = credentialManager.getCredential(context = this@MainActivity, request = request)
                 val credential = result.credential
                 if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                     val googleToken = GoogleIdTokenCredential.createFrom(credential.data)
-                    val firebaseCredential = GoogleAuthProvider.getCredential(googleToken.idToken, null)
-                    firebaseAuth.signInWithCredential(firebaseCredential)
+                    firebaseAuth.signInWithCredential(GoogleAuthProvider.getCredential(googleToken.idToken, null))
                         .addOnCompleteListener(this@MainActivity) { task ->
                             if (task.isSuccessful) {
                                 val name = firebaseAuth.currentUser?.displayName ?: "Google user"
                                 android.widget.Toast.makeText(this@MainActivity, "Welcome, $name", android.widget.Toast.LENGTH_LONG).show()
                                 showAccountSettings()
                             } else {
-                                val message = task.exception?.localizedMessage ?: "Google sign-in failed."
-                                android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+                                android.widget.Toast.makeText(this@MainActivity, task.exception?.localizedMessage ?: "Firebase sign-in failed.", android.widget.Toast.LENGTH_LONG).show()
                             }
                         }
                 } else {
-                    android.widget.Toast.makeText(this@MainActivity, "Google did not return a supported sign-in credential.", android.widget.Toast.LENGTH_LONG).show()
+                    launchGooglePlayServicesSignIn()
                 }
-            } catch (error: NoCredentialException) {
-                // No previously authorized Google account was available for the
-                // one-tap flow. Fall back to the explicit Google sign-in button flow.
-                try {
-                    val signInOption = GetSignInWithGoogleOption.Builder(
-                        serverClientId = getString(R.string.default_web_client_id)
-                    ).build()
-                    val fallbackRequest = GetCredentialRequest.Builder()
-                        .addCredentialOption(signInOption)
-                        .build()
-                    val fallbackResult = credentialManager.getCredential(
-                        context = this@MainActivity,
-                        request = fallbackRequest
-                    )
-                    val fallbackCredential = fallbackResult.credential
-                    if (fallbackCredential is CustomCredential && fallbackCredential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                        val googleToken = GoogleIdTokenCredential.createFrom(fallbackCredential.data)
-                        val firebaseCredential = GoogleAuthProvider.getCredential(googleToken.idToken, null)
-                        firebaseAuth.signInWithCredential(firebaseCredential)
-                            .addOnCompleteListener(this@MainActivity) { task ->
-                                if (task.isSuccessful) {
-                                    val name = firebaseAuth.currentUser?.displayName ?: "Google user"
-                                    android.widget.Toast.makeText(this@MainActivity, "Welcome, $name", android.widget.Toast.LENGTH_LONG).show()
-                                    showAccountSettings()
-                                } else {
-                                    val message = task.exception?.localizedMessage ?: "Google sign-in failed."
-                                    android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
-                                }
-                            }
-                    } else {
-                        android.widget.Toast.makeText(this@MainActivity, "Google did not return a supported sign-in credential.", android.widget.Toast.LENGTH_LONG).show()
-                    }
-                } catch (fallbackError: Exception) {
-                    val message = fallbackError.localizedMessage ?: "Google sign-in could not start. Check Firebase Google sign-in setup."
-                    android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
-                }
-            } catch (error: GetCredentialException) {
-                val message = error.localizedMessage ?: "Google sign-in was cancelled or unavailable."
-                android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
             } catch (error: Exception) {
-                val message = error.localizedMessage ?: "Unable to sign in with Google."
-                android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+                launchGooglePlayServicesSignIn()
             }
         }
     }
