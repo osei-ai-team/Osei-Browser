@@ -4,6 +4,7 @@ const fs = require("node:fs");
 
 let win;
 let view;
+let tabs = [];
 let voiceEnabled = true;
 let voiceLanguage = "en-US";
 let aiEnabled = true;
@@ -42,7 +43,28 @@ function sendState() {
 function layout() {
   if (!win || !view) return;
   const [width, height] = win.getContentSize();
-  view.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) });
+  for (const tab of tabs) tab.setBounds(tab === view ? { x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) } : { x: 0, y: TOOLBAR_HEIGHT, width: 0, height: 0 });
+}
+
+function createTab(url = HOME) {
+  const tab = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  tabs.push(tab); win.contentView.addChildView(tab);
+  tab.webContents.setWindowOpenHandler(({ url: target }) => { if (/^https?:\/\//i.test(target)) createTab(target); return { action: "deny" }; });
+  tab.webContents.on("will-navigate", (event, target) => { try { if (!["http:", "https:"].includes(new URL(target).protocol)) event.preventDefault(); } catch (_) { event.preventDefault(); } });
+  for (const name of ["did-navigate", "did-navigate-in-page", "did-finish-load", "did-stop-loading", "page-title-updated"]) tab.webContents.on(name, () => { if (tab === view) sendState(); });
+  tab.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => { if (tab === view && isMainFrame && win && !win.isDestroyed()) win.webContents.send("browser:error", { code, description, url: failedUrl }); });
+  view = tab; layout(); tab.webContents.loadURL(safeHttpUrl(url)).catch(() => {}); sendState(); return tab;
+}
+
+function activateTab(index) { if (!win || index < 0 || index >= tabs.length) return; view = tabs[index]; layout(); sendState(); }
+
+async function showTabs() {
+  if (!win || !tabs.length) return;
+  const labels = tabs.map((tab, i) => (tab === view ? "✓ " : "") + (i + 1) + ". " + (tab.webContents.getTitle() || tab.webContents.getURL() || "New tab").slice(0, 55));
+  const result = await dialog.showMessageBox(win, { type: "info", title: "Osei Browser tabs", message: "Open tabs: " + tabs.length, buttons: ["＋ New tab", "Close current tab", ...labels, "Done"], cancelId: labels.length + 2, noLink: true });
+  if (result.response === 0) createTab(HOME);
+  else if (result.response === 1) { if (tabs.length === 1) view.webContents.loadURL(HOME).catch(() => {}); else { const closing = view; const i = tabs.indexOf(closing); tabs.splice(i, 1); win.contentView.removeChildView(closing); closing.webContents.close(); activateTab(Math.max(0, i - 1)); } }
+  else if (result.response >= 2 && result.response < labels.length + 2) activateTab(result.response - 2);
 }
 
 function createWindow() {
@@ -62,41 +84,15 @@ function createWindow() {
     }
   });
 
-  view = new WebContentsView({
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
-  });
-  win.contentView.addChildView(view);
-  layout();
-
-  view.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//i.test(url)) view.webContents.loadURL(url).catch(() => {});
-    return { action: "deny" };
-  });
-
-  view.webContents.on("will-navigate", (event, url) => {
-    try {
-      if (!["http:", "https:"].includes(new URL(url).protocol)) event.preventDefault();
-    } catch (_) { event.preventDefault(); }
-  });
-
-  for (const eventName of ["did-navigate", "did-navigate-in-page", "did-finish-load", "did-stop-loading", "page-title-updated"]) {
-    view.webContents.on(eventName, sendState);
-  }
-  view.webContents.on("did-fail-load", (_event, code, description, url, isMainFrame) => {
-    if (isMainFrame && win && !win.isDestroyed()) {
-      win.webContents.send("browser:error", { code, description, url });
-    }
-  });
+  createTab(startupUrl ? safeHttpUrl(startupUrl) : HOME);
 
   win.on("resize", layout);
-  win.loadFile(path.join(__dirname, "index.html")).then(() => view.webContents.loadURL(startupUrl ? safeHttpUrl(startupUrl) : HOME)).catch(console.error);
-  win.on("closed", () => { win = null; view = null; });
+  win.loadFile(path.join(__dirname, "index.html")).catch(console.error);
+  win.on("closed", () => { win = null; view = null; tabs = []; });
 }
 
+ipcMain.handle("browser:tabs", () => showTabs());
+ipcMain.handle("browser:new-tab", () => createTab(HOME));
 ipcMain.handle("browser:navigate", async (_event, value) => {
   if (!view) return;
   const url = safeHttpUrl(value);
