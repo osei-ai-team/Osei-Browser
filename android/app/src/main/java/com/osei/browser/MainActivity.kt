@@ -11,6 +11,7 @@ import android.speech.tts.TextToSpeech
 import java.util.Locale
 import org.json.JSONTokener
 import android.os.Bundle
+import android.os.Message
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +22,7 @@ import android.graphics.drawable.GradientDrawable
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.webkit.WebChromeClient
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.app.DownloadManager
@@ -100,6 +102,8 @@ class MainActivity : Activity() {
         page.settings.setSupportZoom(true); page.settings.builtInZoomControls = true; page.settings.displayZoomControls = false
         page.settings.domStorageEnabled = true; page.settings.allowFileAccess = false; page.settings.allowContentAccess = false
         page.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        page.settings.javaScriptCanOpenWindowsAutomatically = true
+        page.settings.setSupportMultipleWindows(true)
         page.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             try {
                 val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
@@ -113,6 +117,33 @@ class MainActivity : Activity() {
                 (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
                 android.widget.Toast.makeText(this, "Download started: $fileName", android.widget.Toast.LENGTH_SHORT).show()
             } catch (error: Exception) { android.widget.Toast.makeText(this, "Unable to start download: ${error.message}", android.widget.Toast.LENGTH_LONG).show() }
+        }
+        page.webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
+                if (resultMsg == null) return false
+                val popup = createWebView()
+                tabs.add(popup)
+                web = popup
+                webContainer.removeAllViews()
+                webContainer.addView(popup, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                val transport = resultMsg.obj as WebView.WebViewTransport
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                syncNavigation()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView) {
+                if (tabs.contains(window) && tabs.size > 1) {
+                    val index = tabs.indexOf(window)
+                    tabs.remove(window)
+                    webContainer.removeView(window)
+                    window.destroy()
+                    switchTab((index - 1).coerceAtLeast(0))
+                } else if (tabs.contains(window)) {
+                    window.loadUrl(homeUrl())
+                }
+            }
         }
         page.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.scheme != "https" && request.url.scheme != "http"
