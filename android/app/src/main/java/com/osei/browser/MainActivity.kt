@@ -180,6 +180,8 @@ class MainActivity : Activity() {
 
         web = WebView(this)
         web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
+        val mobileUserAgent = web.settings.userAgentString
+        web.settings.userAgentString = if (prefs.getBoolean("desktop_site", false)) desktopUserAgent(mobileUserAgent) else mobileUserAgent
         web.settings.setSupportZoom(true)
         web.settings.builtInZoomControls = true
         web.settings.displayZoomControls = false
@@ -257,6 +259,17 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("javascript", checked).apply(); web.settings.javaScriptEnabled = checked }
         }
         panel.addView(js)
+        val desktop = Switch(this).apply {
+            text = "Desktop site"; textSize = 15f; setTextColor(Color.rgb(20, 35, 60))
+            isChecked = prefs.getBoolean("desktop_site", false)
+            setOnCheckedChangeListener { _, checked ->
+                prefs.edit().putBoolean("desktop_site", checked).apply()
+                val current = web.settings.userAgentString
+                web.settings.userAgentString = if (checked) desktopUserAgent(current) else current.replace(" (X11; Linux x86_64)", "").replace("Windows NT 10.0; Win64; x64", "Linux; Android 10; K")
+                web.reload()
+            }
+        }
+        panel.addView(desktop)
         row("Bookmarks", "Open saved websites") { showSavedList("bookmarks", "Bookmarks") }
         row("History", "Recently visited websites") { showSavedList("history", "Browsing history") }
         row("Clear browsing data", "Clear cache, cookies and page history") {
