@@ -627,7 +627,7 @@ class MainActivity : Activity() {
                     applyDesktopMode(page, checked)
                     page.post { page.reload() }
                 }
-                android.widget.Toast.makeText(this, if (checked) "Desktop site requested. Some websites may still require a full browser." else "Mobile site enabled.", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(this@MainActivity, if (checked) "Desktop site requested. Some websites may still require a full browser." else "Mobile site enabled.", android.widget.Toast.LENGTH_SHORT).show()
             }
         }
         panel.addView(desktop)
