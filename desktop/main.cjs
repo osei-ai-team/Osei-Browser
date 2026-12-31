@@ -49,7 +49,8 @@ function layout() {
 function createTab(url = HOME) {
   const tab = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
   tabs.push(tab); win.contentView.addChildView(tab);
-  tab.webContents.setWindowOpenHandler(({ url: target }) => { if (/^https?:\/\//i.test(target)) createTab(target); return { action: "deny" }; });
+  tab.webContents.setWindowOpenHandler(({ url: target }) => ({ action: /^https?:\/\//i.test(target) ? "allow" : "deny", overrideBrowserWindowOptions: { parent: win, width: 520, height: 720, autoHideMenuBar: true, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } } }));
+  tab.webContents.on("did-create-window", (popup) => { popup.setMenuBarVisibility(false); popup.on("closed", () => { if (win && !win.isDestroyed()) win.focus(); }); });
   tab.webContents.on("will-navigate", (event, target) => { try { if (!["http:", "https:"].includes(new URL(target).protocol)) event.preventDefault(); } catch (_) { event.preventDefault(); } });
   for (const name of ["did-navigate", "did-navigate-in-page", "did-finish-load", "did-stop-loading", "page-title-updated"]) tab.webContents.on(name, () => { if (tab === view) sendState(); });
   tab.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => { if (tab === view && isMainFrame && win && !win.isDestroyed()) win.webContents.send("browser:error", { code, description, url: failedUrl }); });
