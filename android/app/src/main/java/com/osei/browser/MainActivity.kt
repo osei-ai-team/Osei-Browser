@@ -191,7 +191,7 @@ class MainActivity : Activity() {
         ).apply { topMargin = 12 })
         root.addView(header)
 
-        pageReader = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) pageReader?.language = Locale.getDefault() }
+        pageReader = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) pageReader?.setLanguage(Locale.getDefault()) }
         web = WebView(this)
         web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
         mobileUserAgent = web.settings.userAgentString
