@@ -23,6 +23,11 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.webkit.WebChromeClient
+import android.webkit.PermissionRequest
+import android.webkit.GeolocationPermissions
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient.FileChooserParams
+import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.app.DownloadManager
@@ -47,6 +52,14 @@ class MainActivity : Activity() {
     private var mobileUserAgent: String = ""
     private var pageReader: TextToSpeech? = null
     private val voiceRequestCode = 7101
+    private val webPermissionRequestCode = 7102
+    private val locationRequestCode = 7103
+    private val notificationRequestCode = 7104
+    private var pendingWebPermission: PermissionRequest? = null
+    private var pendingWebResources: Array<String> = emptyArray()
+    private var pendingGeoOrigin: String? = null
+    private var pendingGeoCallback: GeolocationPermissions.Callback? = null
+    private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private fun desktopUserAgent(value: String): String = value.replace(Regex("\\(Linux; Android [^)]*\\)"), "(Windows NT 10.0; Win64; x64)").replace("; wv", "")
     private val blue = Color.rgb(28, 83, 190)
     private val navy = Color.rgb(10, 25, 54)
@@ -119,6 +132,59 @@ class MainActivity : Activity() {
             } catch (error: Exception) { android.widget.Toast.makeText(this, "Unable to start download: ${error.message}", android.widget.Toast.LENGTH_LONG).show() }
         }
         page.webChromeClient = object : WebChromeClient() {
+            override fun onPermissionRequest(request: PermissionRequest) {
+                runOnUiThread {
+                    val missing = request.resources.filter { resource ->
+                        when (resource) {
+                            PermissionRequest.RESOURCE_AUDIO_CAPTURE -> checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            PermissionRequest.RESOURCE_VIDEO_CAPTURE -> checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            else -> true
+                        }
+                    }
+                    if (missing.isEmpty()) request.grant(request.resources)
+                    else {
+                        pendingWebPermission = request
+                        pendingWebResources = missing.toTypedArray()
+                        val permissions = missing.mapNotNull { resource ->
+                            when (resource) {
+                                PermissionRequest.RESOURCE_AUDIO_CAPTURE -> android.Manifest.permission.RECORD_AUDIO
+                                PermissionRequest.RESOURCE_VIDEO_CAPTURE -> android.Manifest.permission.CAMERA
+                                else -> null
+                            }
+                        }.distinct().toTypedArray()
+                        if (permissions.isEmpty()) request.deny() else requestPermissions(permissions, webPermissionRequestCode)
+                    }
+                }
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    callback.invoke(origin, true, false)
+                } else {
+                    pendingGeoOrigin = origin
+                    pendingGeoCallback = callback
+                    requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), locationRequestCode)
+                }
+            }
+
+            override fun onShowFileChooser(view: WebView?, callback: ValueCallback<Array<Uri>>?, params: FileChooserParams?): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = callback
+                val intent = params?.createIntent() ?: Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                return try {
+                    startActivityForResult(intent, 7105)
+                    true
+                } catch (_: Exception) {
+                    fileChooserCallback?.onReceiveValue(null)
+                    fileChooserCallback = null
+                    false
+                }
+            }
+
             override fun onCreateWindow(view: WebView?, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message?): Boolean {
                 if (resultMsg == null) return false
                 val popup = createWebView()
@@ -321,9 +387,47 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 7105) {
+            val result = if (resultCode == RESULT_OK) data?.data?.let { arrayOf(it) } else null
+            fileChooserCallback?.onReceiveValue(result)
+            fileChooserCallback = null
+        }
         if (requestCode == voiceRequestCode && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
             if (!spoken.isNullOrBlank()) { address.setText(spoken); navigate() }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            webPermissionRequestCode -> {
+                val request = pendingWebPermission
+                if (request != null) {
+                    val granted = pendingWebResources.filter { resource ->
+                        val permission = when (resource) {
+                            PermissionRequest.RESOURCE_AUDIO_CAPTURE -> android.Manifest.permission.RECORD_AUDIO
+                            PermissionRequest.RESOURCE_VIDEO_CAPTURE -> android.Manifest.permission.CAMERA
+                            else -> null
+                        }
+                        permission != null && checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    }.toTypedArray()
+                    if (granted.isNotEmpty()) request.grant(granted) else request.deny()
+                }
+                pendingWebPermission = null
+                pendingWebResources = emptyArray()
+            }
+            locationRequestCode -> {
+                val allowed = checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                    checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                pendingGeoCallback?.invoke(pendingGeoOrigin, allowed, false)
+                pendingGeoCallback = null
+                pendingGeoOrigin = null
+            }
+            notificationRequestCode -> {
+                val allowed = Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED
+                android.widget.Toast.makeText(this, if (allowed) "Notifications permission enabled." else "Notifications permission was not granted.", android.widget.Toast.LENGTH_SHORT).show()
+            }
         }
     }
 
@@ -481,6 +585,17 @@ class MainActivity : Activity() {
             }
         }
         panel.addView(desktop)
+        row("Website permissions", "Camera, microphone, location, notifications and files") {
+            val details = "Camera and microphone are requested when a website uses them.\nLocation is requested when a website asks for it.\nFiles open the Android picker only when a website asks you to choose a file.\nDownloads are saved through Android Download Manager in Downloads."
+            android.app.AlertDialog.Builder(this).setTitle("Website permissions").setMessage(details)
+                .setNeutralButton("Allow notifications") { _, _ ->
+                    if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        requestPermissions(arrayOf("android.permission.POST_NOTIFICATIONS"), notificationRequestCode)
+                    } else android.widget.Toast.makeText(this, "Notifications permission is already available on this Android version.", android.widget.Toast.LENGTH_SHORT).show()
+                }.setPositiveButton("Android app settings") { _, _ ->
+                    startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
+                }.setNegativeButton("Done", null).show()
+        }
         row("Voice Settings", "Voice search, language and read pages aloud") { showVoiceSettings() }
         row("AI Settings", "Choose an AI assistant and manage quick access") { showAiSettings() }
         row("Bookmarks", "Open saved websites") { showSavedList("bookmarks", "Bookmarks") }
