@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var address: EditText
     private lateinit var backButton: TextView
     private lateinit var forwardButton: TextView
+    private lateinit var aiButton: TextView
     private var mobileUserAgent: String = ""
     private var pageReader: TextToSpeech? = null
     private val voiceRequestCode = 7101
@@ -309,7 +310,9 @@ class MainActivity : Activity() {
         controls.addView(action("★", "Bookmark this page") { val url = web.url ?: return@action; val title = web.title?.takeIf { it.isNotBlank() } ?: url; saveItem("bookmarks", title + "\n" + url); android.widget.Toast.makeText(this, "Bookmark saved", android.widget.Toast.LENGTH_SHORT).show() })
         controls.addView(action("▤", "Tabs") { showTabs() })
         controls.addView(action("🎙", "Voice search") { startVoiceSearch() })
-        controls.addView(action("AI", "Open selected AI assistant") { openAiAssistant() })
+        aiButton = action("AI", "Open selected AI assistant") { openAiAssistant() }
+        aiButton.visibility = if (prefs.getBoolean("ai_quick_access", true)) View.VISIBLE else View.GONE
+        controls.addView(aiButton)
         header.addView(controls)
 
         val addressRow = LinearLayout(this).apply {
@@ -496,7 +499,10 @@ class MainActivity : Activity() {
         }
         val suggestions = Switch(this).apply {
             text = "Show AI quick access"; isChecked = prefs.getBoolean("ai_quick_access", true)
-            setOnCheckedChangeListener { _, value -> prefs.edit().putBoolean("ai_quick_access", value).apply() }
+            setOnCheckedChangeListener { _, value ->
+                prefs.edit().putBoolean("ai_quick_access", value).apply()
+                if (this@MainActivity::aiButton.isInitialized) aiButton.visibility = if (value) View.VISIBLE else View.GONE
+            }
         }
         panel.addView(enabled); panel.addView(suggestions)
         android.app.AlertDialog.Builder(this).setTitle("AI Settings")
@@ -623,6 +629,10 @@ class MainActivity : Activity() {
         }
         row("Voice Settings", "Voice search, language and read pages aloud") { showVoiceSettings() }
         row("AI Settings", "Choose an AI assistant and manage quick access") { showAiSettings() }
+        row("Downloads", "View files downloaded by Osei Browser") {
+            try { startActivity(Intent("android.intent.action.VIEW_DOWNLOADS")) }
+            catch (_: Exception) { android.widget.Toast.makeText(this, "Open the Downloads app on your device to view saved files.", android.widget.Toast.LENGTH_LONG).show() }
+        }
         row("Bookmarks", "Open saved websites") { showSavedList("bookmarks", "Bookmarks") }
         row("History", "Recently visited websites") { showSavedList("history", "Browsing history") }
         row("Install website / add shortcut", "Pin this website to your Android home screen") {
