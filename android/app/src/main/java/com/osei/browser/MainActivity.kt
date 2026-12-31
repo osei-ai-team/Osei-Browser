@@ -252,8 +252,6 @@ class MainActivity : Activity() {
             if (!shortcutUrl.isNullOrBlank()) target(shortcutUrl) else homeUrl()
         } else homeUrl()
         createTab(initialUrl)
-        if (savedInstanceState != null) { web.restoreState(savedInstanceState); syncNavigation() })
-
         address.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
                 navigate()
