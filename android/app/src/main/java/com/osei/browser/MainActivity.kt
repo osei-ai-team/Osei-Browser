@@ -27,6 +27,8 @@ class MainActivity : Activity() {
     private val blue = Color.rgb(28, 83, 190)
     private val navy = Color.rgb(10, 25, 54)
     private val prefs by lazy { getSharedPreferences("osei_browser_settings", MODE_PRIVATE) }
+    private fun savedItems(key: String): MutableSet<String> = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
+    private fun saveItem(key: String, value: String) { if (value.isNotBlank()) { val items = savedItems(key); items.add(value); prefs.edit().putStringSet(key, items).apply() } }
     private fun homeUrl() = prefs.getString("home", "https://www.google.com") ?: "https://www.google.com"
     private fun searchUrl(q: String): String { val host = when (prefs.getString("search", "Google")) { "Bing" -> "https://www.bing.com/search?q="; "DuckDuckGo" -> "https://duckduckgo.com/?q="; "Yahoo" -> "https://search.yahoo.com/search?p="; else -> "https://www.google.com/search?q=" }; return host + android.net.Uri.encode(q) }
 
@@ -135,6 +137,8 @@ class MainActivity : Activity() {
         controls.addView(forwardButton)
         controls.addView(reload)
         controls.addView(home)
+        controls.addView(action("★", "Bookmark this page") { val url = web.url ?: return@action; val title = web.title?.takeIf { it.isNotBlank() } ?: url; saveItem("bookmarks", title + "\n" + url); android.widget.Toast.makeText(this, "Bookmark saved", android.widget.Toast.LENGTH_SHORT).show() })
+        controls.addView(action("▤", "Tabs") { showTabs() })
         header.addView(controls)
 
         val addressRow = LinearLayout(this).apply {
@@ -190,6 +194,7 @@ class MainActivity : Activity() {
             }
             override fun onPageFinished(view: WebView, url: String) {
                 if (!address.hasFocus()) address.setText(url)
+                if (url.startsWith("http")) saveItem("history", (view.title ?: url) + "\n" + url)
                 syncNavigation()
             }
         }
@@ -211,6 +216,16 @@ class MainActivity : Activity() {
     }
 
 
+    private fun showSavedList(key: String, heading: String) {
+        val items = savedItems(key).toList().sortedDescending()
+        if (items.isEmpty()) { android.app.AlertDialog.Builder(this).setTitle(heading).setMessage("Nothing saved yet.").setPositiveButton("OK", null).show(); return }
+        val labels = items.map { it.substringBefore("\\n") }.toTypedArray()
+        android.app.AlertDialog.Builder(this).setTitle(heading).setItems(labels) { _, index -> val url = items[index].substringAfter("\\n", ""); if (url.startsWith("http")) web.loadUrl(url) }.setNegativeButton("Close", null).show()
+    }
+
+    private fun showTabs() {
+        android.app.AlertDialog.Builder(this).setTitle("Tabs").setMessage("Multiple independent tabs are not available yet.").setPositiveButton("Open home page") { _, _ -> web.loadUrl(homeUrl()) }.setNegativeButton("Close", null).show()
+    }
     private fun showSettings() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 4, 20, 4) }
         fun row(title: String, summary: String, action: () -> Unit) {
@@ -242,11 +257,13 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, checked -> prefs.edit().putBoolean("javascript", checked).apply(); web.settings.javaScriptEnabled = checked }
         }
         panel.addView(js)
+        row("Bookmarks", "Open saved websites") { showSavedList("bookmarks", "Bookmarks") }
+        row("History", "Recently visited websites") { showSavedList("history", "Browsing history") }
         row("Clear browsing data", "Clear cache, cookies and page history") {
             android.app.AlertDialog.Builder(this).setTitle("Clear browsing data")
                 .setMessage("This clears cached files, cookies and current navigation history.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
-                    web.clearCache(true); web.clearHistory()
+                    web.clearCache(true); web.clearHistory(); prefs.edit().remove("history").apply()
                     android.webkit.CookieManager.getInstance().removeAllCookies(null)
                     android.webkit.CookieManager.getInstance().flush()
                 }.show()
