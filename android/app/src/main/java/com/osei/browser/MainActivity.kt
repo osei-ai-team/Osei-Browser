@@ -1,6 +1,7 @@
 package com.osei.browser
 
 import androidx.activity.ComponentActivity
+import androidx.browser.customtabs.CustomTabsIntent
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
@@ -260,10 +261,15 @@ class MainActivity : ComponentActivity() {
 
             private fun openExternal(uri: Uri): Boolean {
                 return try {
-                    startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
+                    // Google blocks OAuth inside embedded WebViews. A Custom Tab keeps
+                    // authentication in the Osei Browser task and returns here when closed.
+                    CustomTabsIntent.Builder()
+                        .setShowTitle(true)
+                        .build()
+                        .launchUrl(this@MainActivity, uri)
                     true
                 } catch (_: Exception) {
-                    android.widget.Toast.makeText(this@MainActivity, "No supported browser is available to complete Google sign-in.", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(this@MainActivity, "A supported browser is needed to complete Google sign-in.", android.widget.Toast.LENGTH_LONG).show()
                     true
                 }
             }
