@@ -41,7 +41,7 @@ class MainActivity : Activity() {
             else searchUrl(input)
         }
         return if (input.contains(" ") || !input.contains(".")) {
-            "https://www.google.com/search?q=" + android.net.Uri.encode(input)
+            searchUrl(input)
         } else "https://$input"
     }
 
@@ -118,12 +118,7 @@ class MainActivity : Activity() {
             textSize = 26f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setOnClickListener {
-                android.app.AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Osei Browser")
-                    .setMessage("Version 0.1.0\nA browser by Osei AI.")
-                    .setPositiveButton("OK", null).show()
-            }
+            setOnClickListener { showSettings() }
         }, LinearLayout.LayoutParams(42, 46))
         header.addView(brandRow)
 
