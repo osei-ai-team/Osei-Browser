@@ -263,10 +263,17 @@ class MainActivity : ComponentActivity() {
 
             private fun openExternal(uri: Uri): Boolean {
                 return try {
-                    // Google blocks OAuth inside embedded WebViews. A Custom Tab keeps
-                    // authentication in the Osei Browser task and returns here when closed.
+                    // Google blocks OAuth inside embedded WebViews. A Custom Tab is the
+                    // secure supported route. It does not automatically close when Google
+                    // sign-in finishes; the user closes the tab to return to Osei Browser.
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        "Google sign-in opened securely. After signing in, press Back to return to Osei Browser.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                     CustomTabsIntent.Builder()
                         .setShowTitle(true)
+                        .setToolbarColor(navy)
                         .build()
                         .launchUrl(this@MainActivity, uri)
                     true
