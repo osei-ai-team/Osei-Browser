@@ -48,8 +48,10 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.lifecycleScope
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.auth.FirebaseAuth
@@ -691,6 +693,42 @@ class MainActivity : ComponentActivity() {
                         }
                 } else {
                     android.widget.Toast.makeText(this@MainActivity, "Google did not return a supported sign-in credential.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            } catch (error: NoCredentialException) {
+                // No previously authorized Google account was available for the
+                // one-tap flow. Fall back to the explicit Google sign-in button flow.
+                try {
+                    val signInOption = GetSignInWithGoogleOption.Builder(
+                        serverClientId = getString(R.string.default_web_client_id)
+                    ).build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(signInOption)
+                        .build()
+                    val fallbackResult = credentialManager.getCredential(
+                        context = this@MainActivity,
+                        request = fallbackRequest
+                    )
+                    val fallbackCredential = fallbackResult.credential
+                    if (fallbackCredential is CustomCredential && fallbackCredential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                        val googleToken = GoogleIdTokenCredential.createFrom(fallbackCredential.data)
+                        val firebaseCredential = GoogleAuthProvider.getCredential(googleToken.idToken, null)
+                        firebaseAuth.signInWithCredential(firebaseCredential)
+                            .addOnCompleteListener(this@MainActivity) { task ->
+                                if (task.isSuccessful) {
+                                    val name = firebaseAuth.currentUser?.displayName ?: "Google user"
+                                    android.widget.Toast.makeText(this@MainActivity, "Welcome, $name", android.widget.Toast.LENGTH_LONG).show()
+                                    showAccountSettings()
+                                } else {
+                                    val message = task.exception?.localizedMessage ?: "Google sign-in failed."
+                                    android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+                                }
+                            }
+                    } else {
+                        android.widget.Toast.makeText(this@MainActivity, "Google did not return a supported sign-in credential.", android.widget.Toast.LENGTH_LONG).show()
+                    }
+                } catch (fallbackError: Exception) {
+                    val message = fallbackError.localizedMessage ?: "Google sign-in could not start. Check Firebase Google sign-in setup."
+                    android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
                 }
             } catch (error: GetCredentialException) {
                 val message = error.localizedMessage ?: "Google sign-in was cancelled or unavailable."
