@@ -33,9 +33,12 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Switch
 import android.widget.ScrollView
+import android.widget.FrameLayout
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var webContainer: FrameLayout
+    private val tabs = mutableListOf<WebView>()
     private lateinit var address: EditText
     private lateinit var backButton: TextView
     private lateinit var forwardButton: TextView
@@ -89,6 +92,50 @@ class MainActivity : Activity() {
         address.clearFocus()
     }
 
+    private fun createWebView(): WebView {
+        val page = WebView(this)
+        page.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
+        if (mobileUserAgent.isBlank()) mobileUserAgent = page.settings.userAgentString
+        page.settings.userAgentString = if (prefs.getBoolean("desktop_site", false)) desktopUserAgent(mobileUserAgent) else mobileUserAgent
+        page.settings.setSupportZoom(true); page.settings.builtInZoomControls = true; page.settings.displayZoomControls = false
+        page.settings.domStorageEnabled = true; page.settings.allowFileAccess = false; page.settings.allowContentAccess = false
+        page.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        page.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+            try {
+                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
+                val request = DownloadManager.Request(android.net.Uri.parse(url)).apply {
+                    setTitle(fileName); setDescription("Downloading with Osei Browser")
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                    addRequestHeader("User-Agent", userAgent); CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
+                    mimeType?.let { setMimeType(it) }
+                }
+                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                android.widget.Toast.makeText(this, "Download started: $fileName", android.widget.Toast.LENGTH_SHORT).show()
+            } catch (error: Exception) { android.widget.Toast.makeText(this, "Unable to start download: ${error.message}", android.widget.Toast.LENGTH_LONG).show() }
+        }
+        page.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.scheme != "https" && request.url.scheme != "http"
+            override fun onPageFinished(view: WebView, url: String) {
+                if (view === web) { if (!address.hasFocus()) address.setText(url); syncNavigation() }
+                if (url.startsWith("http")) saveItem("history", (view.title ?: url) + "\n" + url)
+            }
+        }
+        return page
+    }
+
+    private fun createTab(url: String = homeUrl()) {
+        val page = createWebView(); tabs.add(page); web = page
+        webContainer.removeAllViews(); webContainer.addView(page, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        page.loadUrl(url); if (this::address.isInitialized) address.setText(url); syncNavigation()
+    }
+
+    private fun switchTab(index: Int) {
+        if (index !in tabs.indices) return
+        web = tabs[index]; webContainer.removeAllViews()
+        webContainer.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        address.setText(web.url ?: ""); syncNavigation()
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.statusBarColor = navy
@@ -197,50 +244,15 @@ class MainActivity : Activity() {
         root.addView(header)
 
         pageReader = TextToSpeech(this) { status -> if (status == TextToSpeech.SUCCESS) pageReader?.setLanguage(Locale.getDefault()) }
-        web = WebView(this)
-        web.settings.javaScriptEnabled = prefs.getBoolean("javascript", true)
-        mobileUserAgent = web.settings.userAgentString
-        web.settings.userAgentString = if (prefs.getBoolean("desktop_site", false)) desktopUserAgent(mobileUserAgent) else mobileUserAgent
-        web.settings.setSupportZoom(true)
-        web.settings.builtInZoomControls = true
-        web.settings.displayZoomControls = false
-        web.settings.domStorageEnabled = true
-        web.settings.allowFileAccess = false
-        web.settings.allowContentAccess = false
-        web.settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
-        web.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            try {
-                val fileName = URLUtil.guessFileName(url, contentDisposition, mimeType)
-                val request = DownloadManager.Request(android.net.Uri.parse(url)).apply {
-                    setTitle(fileName)
-                    setDescription("Downloading with Osei Browser")
-                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                    addRequestHeader("User-Agent", userAgent)
-                    CookieManager.getInstance().getCookie(url)?.let { addRequestHeader("Cookie", it) }
-                    mimeType?.let { setMimeType(it) }
-                }
-                (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                android.widget.Toast.makeText(this, "Download started: $fileName", android.widget.Toast.LENGTH_SHORT).show()
-            } catch (error: Exception) {
-                android.widget.Toast.makeText(this, "Unable to start download: ${error.message}", android.widget.Toast.LENGTH_LONG).show()
-            }
-        }
-        web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val scheme = request.url.scheme
-                return scheme != "https" && scheme != "http"
-            }
-            override fun onPageFinished(view: WebView, url: String) {
-                if (!address.hasFocus()) address.setText(url)
-                if (url.startsWith("http")) saveItem("history", (view.title ?: url) + "\n" + url)
-                syncNavigation()
-            }
-        }
-        root.addView(web, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        webContainer = FrameLayout(this)
+        root.addView(webContainer, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         setContentView(root)
+        val initialUrl = if (savedInstanceState == null) {
+            val shortcutUrl = intent.getStringExtra("shortcut_url")
+            if (!shortcutUrl.isNullOrBlank()) target(shortcutUrl) else homeUrl()
+        } else homeUrl()
+        createTab(initialUrl)
+        if (savedInstanceState != null) { web.restoreState(savedInstanceState); syncNavigation() })
 
         address.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_GO || action == EditorInfo.IME_ACTION_DONE) {
@@ -387,7 +399,17 @@ class MainActivity : Activity() {
     }
 
     private fun showTabs() {
-        android.app.AlertDialog.Builder(this).setTitle("Tabs").setMessage("Multiple independent tabs are not available yet.").setPositiveButton("Open home page") { _, _ -> web.loadUrl(homeUrl()) }.setNegativeButton("Close", null).show()
+        val labels = tabs.mapIndexed { index, page -> (if (page === web) "✓ " else "") + "${index + 1}. " + (page.title?.takeIf { it.isNotBlank() } ?: page.url ?: "New tab") }.toTypedArray()
+        val choices = arrayOf("＋ New tab", "Close current tab", *labels)
+        android.app.AlertDialog.Builder(this).setTitle("Osei Browser • ${tabs.size} tabs").setItems(choices) { _, which ->
+            when {
+                which == 0 -> createTab(homeUrl())
+                which == 1 -> {
+                    if (tabs.size == 1) web.loadUrl(homeUrl()) else { val index = tabs.indexOf(web); val closing = web; tabs.remove(closing); webContainer.removeView(closing); closing.destroy(); switchTab((index - 1).coerceAtLeast(0)) }
+                }
+                else -> switchTab(which - 2)
+            }
+        }.setNegativeButton("Done", null).show()
     }
     private fun showSettings() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 4, 20, 4) }
@@ -475,13 +497,15 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onBackPressed() {
         if (this::web.isInitialized && web.canGoBack()) web.goBack()
+        else if (tabs.size > 1) { val index = tabs.indexOf(web); switchTab((index - 1).coerceAtLeast(0)) }
         else super.onBackPressed()
     }
 
     override fun onDestroy() {
         pageReader?.stop()
         pageReader?.shutdown()
-        if (this::web.isInitialized) web.destroy()
+        tabs.toList().forEach { it.stopLoading(); it.destroy() }
+        tabs.clear()
         super.onDestroy()
     }
 }
