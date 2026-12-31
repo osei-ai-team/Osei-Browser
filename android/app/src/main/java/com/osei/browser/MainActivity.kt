@@ -400,6 +400,8 @@ class MainActivity : Activity() {
             }
         }
         panel.addView(desktop)
+        row("Voice Settings", "Voice search, language and read pages aloud") { showVoiceSettings() }
+        row("AI Settings", "Choose an AI assistant and manage quick access") { showAiSettings() }
         row("Bookmarks", "Open saved websites") { showSavedList("bookmarks", "Bookmarks") }
         row("History", "Recently visited websites") { showSavedList("history", "Browsing history") }
         row("Install website / add shortcut", "Pin this website to your Android home screen") {
