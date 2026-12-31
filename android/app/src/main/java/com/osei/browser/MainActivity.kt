@@ -1,6 +1,11 @@
 package com.osei.browser
 
 import android.app.Activity
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -216,15 +221,50 @@ class MainActivity : Activity() {
         if (savedInstanceState != null) {
             web.restoreState(savedInstanceState)
             syncNavigation()
-        } else web.loadUrl(homeUrl())
+        } else {
+            val shortcutUrl = intent.getStringExtra("shortcut_url")
+            web.loadUrl(if (!shortcutUrl.isNullOrBlank()) target(shortcutUrl) else homeUrl())
+        }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra("shortcut_url")?.takeIf { it.isNotBlank() }?.let { web.loadUrl(target(it)) }
+    }
 
     private fun showSavedList(key: String, heading: String) {
         val items = savedItems(key).toList().sortedDescending()
         if (items.isEmpty()) { android.app.AlertDialog.Builder(this).setTitle(heading).setMessage("Nothing saved yet.").setPositiveButton("OK", null).show(); return }
         val labels = items.map { it.substringBefore("\\n") }.toTypedArray()
         android.app.AlertDialog.Builder(this).setTitle(heading).setItems(labels) { _, index -> val url = items[index].substringAfter("\\n", ""); if (url.startsWith("http")) web.loadUrl(url) }.setNegativeButton("Close", null).show()
+    }
+
+    private fun addWebsiteShortcut() {
+        val url = web.url ?: homeUrl()
+        val title = (web.title?.takeIf { it.isNotBlank() } ?: android.net.Uri.parse(url).host ?: "Website").take(24)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            android.app.AlertDialog.Builder(this).setTitle("Website shortcut")
+                .setMessage("Pinned website shortcuts require Android 8.0 or newer. You can still bookmark this page.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val manager = getSystemService(ShortcutManager::class.java)
+        if (!manager.isRequestPinShortcutSupported) {
+            android.widget.Toast.makeText(this, "Your launcher does not support pinned shortcuts.", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        val launch = Intent(this, MainActivity::class.java).apply {
+            action = Intent.ACTION_VIEW
+            putExtra("shortcut_url", url)
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val shortcut = ShortcutInfo.Builder(this, "osei-site-" + url.hashCode())
+            .setShortLabel(title)
+            .setLongLabel("Open $title in Osei Browser")
+            .setIcon(Icon.createWithResource(this, android.R.drawable.ic_menu_view))
+            .setIntent(launch).build()
+        manager.requestPinShortcut(shortcut, null)
     }
 
     private fun showTabs() {
@@ -273,14 +313,29 @@ class MainActivity : Activity() {
         panel.addView(desktop)
         row("Bookmarks", "Open saved websites") { showSavedList("bookmarks", "Bookmarks") }
         row("History", "Recently visited websites") { showSavedList("history", "Browsing history") }
-        row("Clear browsing data", "Clear cache, cookies and page history") {
+        row("Install website / add shortcut", "Pin this website to your Android home screen") {
+            android.app.AlertDialog.Builder(this).setTitle("Add website to home screen")
+                .setMessage("This creates a home-screen shortcut that opens the current website in Osei Browser. It does not download the website or install it for offline use.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Add shortcut") { _, _ -> addWebsiteShortcut() }.show()
+        }
+        row("Clear browsing data", "Clear cookies, cache, website storage and history") {
             android.app.AlertDialog.Builder(this).setTitle("Clear browsing data")
-                .setMessage("This clears cached files, cookies and current navigation history.")
-                .setNegativeButton("Cancel", null).setPositiveButton("Clear") { _, _ ->
-                    web.clearCache(true); web.clearHistory(); prefs.edit().remove("history").apply()
-                    android.webkit.CookieManager.getInstance().removeAllCookies(null)
-                    android.webkit.CookieManager.getInstance().flush()
+                .setMessage("This removes cookies, cached files, saved website data and browsing history. Your bookmarks and homepage setting will remain.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Clear data") { _, _ ->
+                    web.clearCache(true); web.clearHistory(); web.clearFormData()
+                    android.webkit.WebStorage.getInstance().deleteAllData()
+                    prefs.edit().remove("history").apply()
+                    android.webkit.CookieManager.getInstance().removeAllCookies {
+                        android.webkit.CookieManager.getInstance().flush()
+                        android.widget.Toast.makeText(this, "Browsing data cleared", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }.show()
+        }
+        row("Help & support", "How to browse, manage shortcuts and clear data") {
+            android.app.AlertDialog.Builder(this).setTitle("Osei Browser Help")
+                .setMessage("Search: type a phrase or website address in the address bar.\\nDesktop site: open Settings and switch on Desktop site.\\nBookmark: tap the star button.\\nWebsite shortcut: Settings > Install website / add shortcut.\\nPrivacy: Settings > Clear browsing data.\\nSearch engine and homepage: change them in Settings.")
+                .setPositiveButton("OK", null).show()
         }
         row("About Osei Browser", "Version 0.1.0 • Built by Osei AI") {
             android.app.AlertDialog.Builder(this).setTitle("Osei Browser")
