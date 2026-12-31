@@ -1,0 +1,38 @@
+{
+  "project_info": {
+    "project_number": "727336827780",
+    "project_id": "osei-browser-39626",
+    "storage_bucket": "osei-browser-39626.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:727336827780:android:f3cab08f0444f4ea09bbd1",
+        "android_client_info": {
+          "package_name": "com.osei.browser"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "727336827780-p9s2qljcp4cho593g5ec2922km3oki4u.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAjozEDatEs2OQfeL8t-6IQpdLBAnw4axY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "727336827780-p9s2qljcp4cho593g5ec2922km3oki4u.apps.googleusercontent.com",
+            "client_type": 3
+          }
+        ]
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

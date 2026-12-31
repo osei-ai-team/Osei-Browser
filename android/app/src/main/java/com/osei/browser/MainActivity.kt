@@ -42,6 +42,18 @@ import android.widget.TextView
 import android.widget.Switch
 import android.widget.ScrollView
 import android.widget.FrameLayout
+import androidx.credentials.ClearCredentialStateRequest
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.lifecycle.lifecycleScope
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import kotlinx.coroutines.launch
 
 class MainActivity : Activity() {
     private lateinit var web: WebView
@@ -80,6 +92,8 @@ class MainActivity : Activity() {
     private val blue = Color.rgb(28, 83, 190)
     private val navy = Color.rgb(10, 25, 54)
     private val prefs by lazy { getSharedPreferences("osei_browser_settings", MODE_PRIVATE) }
+    private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private val credentialManager by lazy { CredentialManager.create(this) }
     private fun savedItems(key: String): MutableSet<String> = prefs.getStringSet(key, emptySet())?.toMutableSet() ?: mutableSetOf()
     private fun saveItem(key: String, value: String) { if (value.isNotBlank()) { val items = savedItems(key); items.add(value); prefs.edit().putStringSet(key, items).apply() } }
     private fun homeUrl() = prefs.getString("home", "https://www.google.com") ?: "https://www.google.com"
@@ -614,6 +628,74 @@ class MainActivity : Activity() {
             }
         }.setNegativeButton("Done", null).show()
     }
+    private fun showAccountSettings() {
+        val user = firebaseAuth.currentUser
+        val builder = android.app.AlertDialog.Builder(this).setTitle("Osei Browser Account")
+        if (user != null) {
+            val displayName = user.displayName?.takeIf { it.isNotBlank() } ?: "Google user"
+            val email = user.email ?: "Email unavailable"
+            builder.setMessage("Signed in as $displayName\\n$email")
+                .setPositiveButton("Sign out") { _, _ ->
+                    firebaseAuth.signOut()
+                    lifecycleScope.launch {
+                        try {
+                            credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                        } catch (_: Exception) { }
+                        showAccountSettings()
+                    }
+                }
+                .setNegativeButton("Close", null)
+        } else {
+            builder.setMessage("Sign in to Osei Browser with your Google account.")
+                .setPositiveButton("Sign in with Google") { _, _ -> signInWithGoogle() }
+                .setNegativeButton("Not now", null)
+        }
+        builder.show()
+    }
+
+    private fun signInWithGoogle() {
+        lifecycleScope.launch {
+            try {
+                val googleIdOption = GetGoogleIdOption.Builder()
+                    .setServerClientId(getString(R.string.default_web_client_id))
+                    .setFilterByAuthorizedAccounts(false)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val request = GetCredentialRequest.Builder()
+                    .addCredentialOption(googleIdOption)
+                    .build()
+                val result = credentialManager.getCredential(
+                    context = this@MainActivity,
+                    request = request
+                )
+                val credential = result.credential
+                if (credential is CustomCredential && credential.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                    val googleToken = GoogleIdTokenCredential.createFrom(credential.data)
+                    val firebaseCredential = GoogleAuthProvider.getCredential(googleToken.idToken, null)
+                    firebaseAuth.signInWithCredential(firebaseCredential)
+                        .addOnCompleteListener(this@MainActivity) { task ->
+                            if (task.isSuccessful) {
+                                val name = firebaseAuth.currentUser?.displayName ?: "Google user"
+                                android.widget.Toast.makeText(this@MainActivity, "Welcome, $name", android.widget.Toast.LENGTH_LONG).show()
+                                showAccountSettings()
+                            } else {
+                                val message = task.exception?.localizedMessage ?: "Google sign-in failed."
+                                android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+                            }
+                        }
+                } else {
+                    android.widget.Toast.makeText(this@MainActivity, "Google did not return a supported sign-in credential.", android.widget.Toast.LENGTH_LONG).show()
+                }
+            } catch (error: GetCredentialException) {
+                val message = error.localizedMessage ?: "Google sign-in was cancelled or unavailable."
+                android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+            } catch (error: Exception) {
+                val message = error.localizedMessage ?: "Unable to sign in with Google."
+                android.widget.Toast.makeText(this@MainActivity, message, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun showSettings() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 4, 20, 4) }
         fun row(title: String, summary: String, action: () -> Unit) {
@@ -623,6 +705,8 @@ class MainActivity : Activity() {
             panel.addView(block)
             panel.addView(View(this).apply { setBackgroundColor(Color.rgb(230, 235, 243)) }, LinearLayout.LayoutParams(-1, 1))
         }
+        val signedInUser = firebaseAuth.currentUser
+        row("Osei Browser account", signedInUser?.email ?: "Sign in with Google") { showAccountSettings() }
         row("Search engine", prefs.getString("search", "Google") ?: "Google") {
             val choices = arrayOf("Google", "Bing", "DuckDuckGo", "Yahoo")
             android.app.AlertDialog.Builder(this).setTitle("Choose search engine")
